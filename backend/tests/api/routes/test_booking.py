@@ -666,6 +666,8 @@ def test_booking_disappears_when_package_deleted(client, db_session, as_user):
     assert response.status_code == 200
     body = response.json()
     assert not any(b["package_id"] == package["id"] for b in body)
+
+
 # ---------------------------------------------------------------------------
 # Group 7 — Permisos GET /bookings y 404 itinerario inexistente
 # ---------------------------------------------------------------------------
@@ -687,10 +689,10 @@ def test_get_booking_owner_returns_200(client, db_session, as_user):
     tourist = _create_tourist(client, email="owner-get@example.com")
     package = _create_package(client, db_session, approve=True)
     with as_user(tourist["id"]):
-        client.post(
+        assert client.post(
             f"/api/packages/{package['id']}/bookings",
             json={"requested_start_date": _future_date()},
-        )
+        ).status_code == 201
     with as_user(tourist["id"]):
         response = client.get(f"/api/bookings/{tourist['id']}/{package['id']}")
     assert response.status_code == 200
@@ -701,10 +703,10 @@ def test_get_booking_other_tourist_returns_404(client, db_session, as_user):
     other = _create_tourist(client, email="other-get@example.com")
     package = _create_package(client, db_session, approve=True)
     with as_user(owner["id"]):
-        client.post(
+        assert client.post(
             f"/api/packages/{package['id']}/bookings",
             json={"requested_start_date": _future_date()},
-        )
+        ).status_code == 201
     with as_user(other["id"]):
         response = client.get(f"/api/bookings/{owner['id']}/{package['id']}")
     assert response.status_code == 404
@@ -714,10 +716,10 @@ def test_get_booking_admin_returns_200(client, db_session, as_user):
     tourist = _create_tourist(client, email="admin-get@example.com")
     package = _create_package(client, db_session, approve=True)
     with as_user(tourist["id"]):
-        client.post(
+        assert client.post(
             f"/api/packages/{package['id']}/bookings",
             json={"requested_start_date": _future_date()},
-        )
+        ).status_code == 201
     response = client.get(f"/api/bookings/{tourist['id']}/{package['id']}")
     assert response.status_code == 200
 
@@ -731,11 +733,24 @@ def test_preferred_itinerary_missing_returns_404(client, db_session, as_user):
     tourist = _create_tourist(client, email="itinerary-missing@example.com")
     package = _create_package(client, db_session, approve=True)
     with as_user(tourist["id"]):
-        response = client.post(
+        assert client.post(
             f"/api/packages/{package['id']}/bookings",
             json={"requested_start_date": _future_date(), "preferred_itinerary_id": 999999},
-        )
+        ).status_code == 404
+
+
+def test_preferred_itinerary_missing_admin_returns_404(client, db_session):
+    """The admin branch answers the same 404 as the tourist branch."""
+    tourist = _create_tourist(client, email="itinerary-missing-admin@example.com")
+    package = _create_package(client, db_session, approve=True)
+
+    response = client.post(
+        f"/api/packages/{package['id']}/bookings",
+        json={"tourist_id": tourist["id"], "preferred_itinerary_id": 999999},
+    )
+
     assert response.status_code == 404
+    assert response.json()["detail"] == "Itinerary not found"
 
 
 def test_get_booking_anonymous_returns_401(anonymous_client):

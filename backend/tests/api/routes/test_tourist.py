@@ -86,6 +86,12 @@ def test_get_tourist_packages_returns_404_when_tourist_missing(client):
     assert response.status_code == 404
 
 
+def test_get_tourist_packages_anonymous_returns_401(anonymous_client):
+    response = anonymous_client.get("/api/tourists/1/packages")
+
+    assert response.status_code == 401
+
+
 def test_get_tourist_packages_empty_when_no_bookings(client):
     tourist = _create_tourist(client, email="sola@example.com")
 
