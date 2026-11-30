@@ -18,6 +18,7 @@ from app.api.routes import (
     itinerary,
     itinerary_approval,
     itinerary_composition,
+    itinerary_validation,
     me,
     membership,
     modification_request,
@@ -28,7 +29,6 @@ from app.api.routes import (
     report,
     tourist,
     travel_group,
-    itinerary_validation,
     user,
 )
 
