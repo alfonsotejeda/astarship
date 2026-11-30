@@ -1,6 +1,7 @@
 """Booking routes."""
 
-from fastapi import APIRouter, Depends, HTTPException, status as http_status
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi import status as http_status
 from sqlalchemy.orm import Session
 
 from app.api.deps.auth import get_current_user

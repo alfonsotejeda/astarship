@@ -23,7 +23,8 @@ def _create_package(client, admin_id, name="Europa Capitales", destination="Par�
 
 def test_create_package_returns_201(client, admin_id):
     response = client.post(
-        "/api/packages", json={"name": "Rutas del Sur", "destination": "Sevilla", "admin_id": admin_id}
+        "/api/packages",
+        json={"name": "Rutas del Sur", "destination": "Sevilla", "admin_id": admin_id},
     )
 
     assert response.status_code == 201
@@ -37,8 +38,18 @@ def test_create_package_returns_201(client, admin_id):
 
 
 def test_create_package_requires_name_and_destination(client, admin_id):
-    assert client.post("/api/packages", json={"name": "Solo nombre", "admin_id": admin_id}).status_code == 422
-    assert client.post("/api/packages", json={"destination": "Solo destino", "admin_id": admin_id}).status_code == 422
+    assert (
+        client.post(
+            "/api/packages", json={"name": "Solo nombre", "admin_id": admin_id}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/packages", json={"destination": "Solo destino", "admin_id": admin_id}
+        ).status_code
+        == 422
+    )
 
 
 def test_create_package_requires_admin_id(client, admin_id):
@@ -86,7 +97,8 @@ def test_update_package_ignores_admin_id(client, admin_id):
 
 def test_create_package_ignores_status_in_payload(client, admin_id):
     response = client.post(
-        "/api/packages", json={"name": "X", "destination": "Y", "status": "approved", "admin_id": admin_id}
+        "/api/packages",
+        json={"name": "X", "destination": "Y", "status": "approved", "admin_id": admin_id},
     )
 
     assert response.status_code == 201
@@ -97,7 +109,8 @@ def test_create_package_returns_409_on_duplicate(client, admin_id):
     _create_package(client, admin_id)
 
     response = client.post(
-        "/api/packages", json={"name": "Europa Capitales", "destination": "París", "admin_id": admin_id}
+        "/api/packages",
+        json={"name": "Europa Capitales", "destination": "París", "admin_id": admin_id},
     )
 
     assert response.status_code == 409
@@ -252,13 +265,17 @@ def test_create_package_conflict_leaves_session_usable(client, db_session, monke
     db_session.add(Package(name="Roma", destination="Coliseo", admin_id=admin_id))
     db_session.commit()
 
-    response = client.post("/api/packages", json={"name": "Roma", "destination": "Coliseo", "admin_id": admin_id})
+    response = client.post(
+        "/api/packages", json={"name": "Roma", "destination": "Coliseo", "admin_id": admin_id}
+    )
 
     assert response.status_code == 409
     # The session must still be usable: no PendingRollbackError.
     assert client.get("/api/packages").status_code == 200
     # And a subsequent create on the same session works.
     assert (
-        client.post("/api/packages", json={"name": "Otro", "destination": "Lugar", "admin_id": admin_id}).status_code
+        client.post(
+            "/api/packages", json={"name": "Otro", "destination": "Lugar", "admin_id": admin_id}
+        ).status_code
         == 201
     )

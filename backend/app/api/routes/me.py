@@ -4,11 +4,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.api.deps.auth import get_current_user
+from app.api.routes.booking import _to_read
 from app.db.session import get_db
 from app.models.user.user import User
 from app.schemas.booking import BookingRead
 from app.services import booking as booking_service
-from app.api.routes.booking import _to_read
 
 router = APIRouter(prefix="/me", tags=["me"])
 

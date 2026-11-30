@@ -5,19 +5,20 @@ Mounted with prefix ``/packages/{package_id}/bookings`` in :mod:`app.api.router`
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, status as http_status
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi import status as http_status
 from sqlalchemy.orm import Session
 
 from app.api.deps.auth import get_current_user
 from app.api.deps.rules import get_approved_package
+from app.api.routes.booking import _to_read
 from app.db.session import get_db
 from app.models.itinerary import Itinerary
 from app.models.status import BookingStatus, ItineraryStatus
-from app.models.user.user import User, UserRole
 from app.models.user.tourist import Tourist
+from app.models.user.user import User, UserRole
 from app.schemas.booking import BookingCreate, BookingIn, BookingPatch, BookingRead, BookingUpdate
 from app.services import booking as booking_service
-from app.api.routes.booking import _to_read
 
 router = APIRouter(prefix="/packages/{package_id}/bookings", tags=["package-bookings"])
 
@@ -56,7 +57,7 @@ def create_booking(
             status_code=http_status.HTTP_403_FORBIDDEN,
             detail="Solo los turistas reservan paquetes.",
         )
-    package = get_approved_package(db, package_id)  # 404 missing / 409 not approved (RN-09)
+    get_approved_package(db, package_id)  # 404 missing / 409 not approved (RN-09)
 
     if current_user.role is UserRole.ADMIN:
         if data.tourist_id is None:
@@ -66,7 +67,9 @@ def create_booking(
             )
         tourist_id = data.tourist_id
         if db.get(Tourist, tourist_id) is None:
-            raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Tourist not found")
+            raise HTTPException(
+                status_code=http_status.HTTP_404_NOT_FOUND, detail="Tourist not found"
+            )
         if data.requested_start_date is not None and data.requested_start_date < date.today():
             raise HTTPException(
                 status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,

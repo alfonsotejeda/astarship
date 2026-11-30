@@ -9,7 +9,13 @@ from app.db.session import get_db
 from app.models.assignment import Assignment
 from app.models.status import ItineraryStatus
 from app.models.user.user import User
-from app.schemas.assignment import AssignmentCreate, AssignmentRead, AssignmentUpdate
+from app.schemas.assignment import (
+    AssignmentAssign,
+    AssignmentAssigned,
+    AssignmentCreate,
+    AssignmentRead,
+    AssignmentUpdate,
+)
 from app.services import assignment as assignment_service
 from app.services import itinerary as itinerary_service
 from app.services import user as user_service
@@ -54,6 +60,44 @@ def list_tourist_assignments(
 
 
 @router.post(
+    "/itineraries/{itinerary_id}/assignments",
+    response_model=AssignmentAssigned,
+    status_code=status.HTTP_201_CREATED,
+)
+def assign_itinerary(
+    itinerary_id: int,
+    data: AssignmentAssign,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AssignmentAssigned:
+    """Assign an approved itinerary to several tourists at once.
+
+    Each booking of the package's tourists moves to ``assigned`` with the
+    itinerary stamped, so they leave the pending queue.
+    """
+    itinerary = itinerary_service.get_itinerary(db, itinerary_id)
+    if itinerary is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Itinerary not found")
+    if itinerary.status is not ItineraryStatus.APPROVED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Only approved itineraries can be assigned"
+        )
+    assigned: list[int] = []
+    for tourist_id in data.user_ids:
+        _ensure_tourist_exists(db, tourist_id)
+        if assignment_service.get_assignment(db, itinerary_id, tourist_id) is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Itinerary already assigned to tourist"
+            )
+        try:
+            assignment_service.assign_itinerary(db, itinerary, tourist_id, admin.id)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        assigned.append(tourist_id)
+    return AssignmentAssigned(itinerary_id=itinerary_id, user_ids=assigned)
+
+
+@router.post(
     "/itineraries/{itinerary_id}/assignments/{tourist_id}",
     response_model=AssignmentRead,
     status_code=status.HTTP_201_CREATED,
@@ -77,7 +121,10 @@ def create_assignment(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Only approved itineraries can be assigned"
         )
-    return assignment_service.create_assignment(db, itinerary_id, tourist_id, data)
+    try:
+        return assignment_service.assign_itinerary(db, itinerary, tourist_id, data.admin_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.patch(

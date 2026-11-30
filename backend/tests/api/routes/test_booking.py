@@ -213,10 +213,10 @@ def test_cancel_then_re_reserve_reuses_row(client, db_session, as_user):
     tourist = _create_tourist(client)
     package = _create_package(client, db_session, approve=True)
     with as_user(tourist["id"]):
-        created = client.post(
+        assert client.post(
             f"/api/packages/{package['id']}/bookings",
             json={"requested_start_date": _future_date(30)},
-        ).json()
+        ).status_code == 201
         assert client.patch(
             f"/api/packages/{package['id']}/bookings/{tourist['id']}",
             json={"status": "cancelled"},
@@ -228,6 +228,8 @@ def test_cancel_then_re_reserve_reuses_row(client, db_session, as_user):
     assert rebooked["tourist_id"] == tourist["id"]
     assert rebooked["package_id"] == package["id"]
     assert rebooked["status"] == "pending"
+    assert rebooked["requested_start_date"] == _future_date(35)
+    assert rebooked["resolved_date"] is None
     # Same row: only one booking for the pair.
     rows = booking_service.get_booking(db_session, tourist["id"], package["id"])
     assert rows is not None
@@ -358,10 +360,10 @@ def test_non_owner_cannot_cancel_returns_403(client, db_session, as_user):
     other = _create_tourist(client, email="other@example.com")
     package = _create_package(client, db_session, approve=True)
     with as_user(owner["id"]):
-        client.post(
+        assert client.post(
             f"/api/packages/{package['id']}/bookings",
             json={"requested_start_date": _future_date(30)},
-        )
+        ).status_code == 201
     with as_user(other["id"]):
         response = client.patch(
             f"/api/packages/{package['id']}/bookings/{owner['id']}",
@@ -375,10 +377,10 @@ def test_non_tourist_non_admin_returns_403(client, db_session, as_user):
     guide = _create_guide(db_session)
     package = _create_package(client, db_session, approve=True)
     with as_user(tourist["id"]):
-        client.post(
+        assert client.post(
             f"/api/packages/{package['id']}/bookings",
             json={"requested_start_date": _future_date(30)},
-        )
+        ).status_code == 201
     with as_user(guide.id):
         response = client.patch(
             f"/api/packages/{package['id']}/bookings/{tourist['id']}",
@@ -426,10 +428,10 @@ def test_non_admin_delete_returns_403(client, db_session, as_user):
     tourist = _create_tourist(client)
     package = _create_package(client, db_session, approve=True)
     with as_user(tourist["id"]):
-        client.post(
+        assert client.post(
             f"/api/packages/{package['id']}/bookings",
             json={"requested_start_date": _future_date(30)},
-        )
+        ).status_code == 201
     with as_user(tourist["id"]):
         response = client.delete(f"/api/packages/{package['id']}/bookings/{tourist['id']}")
     assert response.status_code == 403
@@ -447,11 +449,33 @@ def test_me_bookings_no_token_returns_401(anonymous_client):
 
 def test_me_bookings_tourist_own_desc_returns_200(client, db_session, as_user):
     tourist = _create_tourist(client)
+    other = _create_tourist(client, email="other@example.com")
     pkg_a = _create_package(client, db_session, approve=True, name="Pkg A")
     pkg_b = _create_package(client, db_session, approve=True, name="Pkg B")
     with as_user(tourist["id"]):
-        client.post(f"/api/packages/{pkg_a['id']}/bookings", json={"requested_start_date": _future_date(30)})
-        client.post(f"/api/packages/{pkg_b['id']}/bookings", json={"requested_start_date": _future_date(30)})
+        assert (
+            client.post(
+                f"/api/packages/{pkg_a['id']}/bookings",
+                json={"requested_start_date": _future_date(30)},
+            ).status_code
+            == 201
+        )
+        assert (
+            client.post(
+                f"/api/packages/{pkg_b['id']}/bookings",
+                json={"requested_start_date": _future_date(30)},
+            ).status_code
+            == 201
+        )
+    # Another tourist's booking must never reach this response.
+    with as_user(other["id"]):
+        assert (
+            client.post(
+                f"/api/packages/{pkg_a['id']}/bookings",
+                json={"requested_start_date": _future_date(30)},
+            ).status_code
+            == 201
+        )
     _set_booking_date(db_session, tourist["id"], pkg_a["id"], date.today() + timedelta(days=1))
     _set_booking_date(db_session, tourist["id"], pkg_b["id"], date.today() + timedelta(days=2))
     with as_user(tourist["id"]):
@@ -460,6 +484,7 @@ def test_me_bookings_tourist_own_desc_returns_200(client, db_session, as_user):
     body = response.json()
     assert len(body) == 2
     assert [b["package_id"] for b in body] == [pkg_b["id"], pkg_a["id"]]
+    assert all(b["tourist_id"] == tourist["id"] for b in body)
 
 
 # ---------------------------------------------------------------------------
@@ -467,13 +492,28 @@ def test_me_bookings_tourist_own_desc_returns_200(client, db_session, as_user):
 # ---------------------------------------------------------------------------
 
 
-def test_bookings_filter_status_admin_pending_asc_returns_200(client, db_session):
+def test_bookings_filter_status_admin_pending_asc_returns_200(client, db_session, as_user):
     tourist_a = _create_tourist(client, email="fa@example.com")
     tourist_b = _create_tourist(client, email="fb@example.com")
+    tourist_c = _create_tourist(client, email="fc@example.com")
     pkg_a = _create_package(client, db_session, approve=True, name="Fa")
     pkg_b = _create_package(client, db_session, approve=True, name="Fb")
-    client.post(f"/api/packages/{pkg_a['id']}/bookings", json={"tourist_id": tourist_a["id"]})
-    client.post(f"/api/packages/{pkg_b['id']}/bookings", json={"tourist_id": tourist_b["id"]})
+    pkg_c = _create_package(client, db_session, approve=True, name="Fc")
+    assert client.post(
+        f"/api/packages/{pkg_a['id']}/bookings", json={"tourist_id": tourist_a["id"]}
+    ).status_code == 201
+    assert client.post(
+        f"/api/packages/{pkg_b['id']}/bookings", json={"tourist_id": tourist_b["id"]}
+    ).status_code == 201
+    # A cancelled booking is history: it must not show up in the pending queue.
+    with as_user(tourist_c["id"]):
+        assert client.post(
+            f"/api/packages/{pkg_c['id']}/bookings", json={"requested_start_date": _future_date(30)}
+        ).status_code == 201
+        assert client.patch(
+            f"/api/packages/{pkg_c['id']}/bookings/{tourist_c['id']}",
+            json={"status": "cancelled"},
+        ).status_code == 200
     _set_booking_date(db_session, tourist_a["id"], pkg_a["id"], date.today() + timedelta(days=2))
     _set_booking_date(db_session, tourist_b["id"], pkg_b["id"], date.today() + timedelta(days=1))
     response = client.get("/api/bookings?status=pending")
@@ -482,6 +522,7 @@ def test_bookings_filter_status_admin_pending_asc_returns_200(client, db_session
     assert len(body) == 2
     assert all(b["status"] == "pending" for b in body)
     assert [b["package_id"] for b in body] == [pkg_b["id"], pkg_a["id"]]
+    assert not any(b["package_id"] == pkg_c["id"] for b in body)
 
 
 def test_bookings_filter_status_non_admin_returns_403(client, db_session, as_user):

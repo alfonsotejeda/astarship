@@ -1,10 +1,21 @@
 """Tests for the assignment routes."""
 
 from datetime import date
+from uuid import uuid4
 
 import pytest
 
-from app.models.status import ItineraryStatus
+from app.models.package import Package
+from app.models.status import BookingStatus, ItineraryStatus, ReviewStatus
+from app.schemas.authorization import AuthorizationUpsert
+from app.schemas.itinerary import ItineraryCreate
+from app.schemas.package import PackageCreate
+from app.schemas.user import AdminCreate, GuideCreate
+from app.services import authorization as authorization_service
+from app.services import booking as booking_service
+from app.services import itinerary as itinerary_service
+from app.services import package as package_service
+from app.services import user as user_service
 
 
 @pytest.fixture
@@ -30,6 +41,51 @@ def _create_tourist(client, email="ada@example.com") -> int:
 
 def _create_admin(client, email="ana@example.com") -> int:
     return _create_user(client, "admin", email)
+
+
+def _approve_package(db_session, package_id: int) -> None:
+    """Approve a package in place, so it accepts bookings (RN-09)."""
+    row = db_session.get(Package, package_id)
+    row.status = ReviewStatus.APPROVED
+    db_session.commit()
+
+
+def _itinerary_of_another_package(db_session) -> int:
+    """Store an itinerary of a second package, so a tourist may hold two (RN-04)."""
+    admin = user_service.create_user(
+        db_session,
+        AdminCreate(
+            name="Owner", role="admin", email=f"{uuid4().hex}@example.com", password="x"
+        ),
+    )
+    guide = user_service.create_user(
+        db_session,
+        GuideCreate(
+            name="Gil",
+            role="guide",
+            email=f"{uuid4().hex}@example.com",
+            password="x",
+            specialty="History",
+        ),
+    )
+    package = package_service.create_package(
+        db_session, PackageCreate(name="Segundo paquete", destination="Cusco", admin_id=admin.id)
+    )
+    authorization_service.create_authorization(
+        db_session, package.id, guide.id, AuthorizationUpsert(can_generate=True)
+    )
+    itinerary = itinerary_service.create_itinerary(
+        db_session,
+        ItineraryCreate(
+            creation_date=date(2026, 1, 1),
+            activity_count=2,
+            package_id=package.id,
+            guide_id=guide.id,
+        ),
+    )
+    itinerary.status = ItineraryStatus.APPROVED
+    db_session.commit()
+    return itinerary.id
 
 
 def test_create_assignment_returns_201(client, create_itinerary):
@@ -180,9 +236,12 @@ def test_list_assignments_returns_404_when_itinerary_missing(client):
     assert response.status_code == 404
 
 
-def test_list_tourist_assignments_returns_its_itineraries(client, create_itinerary):
+def test_list_tourist_assignments_returns_its_itineraries(
+    client, db_session, itinerary_owners, create_itinerary
+):
+    """A tourist holds one itinerary per package (RN-04), so two packages are used."""
     first = create_itinerary()
-    second = create_itinerary()
+    second = _itinerary_of_another_package(db_session)
     tourist_id = _create_tourist(client)
     admin_id = _create_admin(client)
     client.post(f"/api/itineraries/{first}/assignments/{tourist_id}", json={"admin_id": admin_id})
@@ -222,3 +281,164 @@ def test_delete_assignment_returns_404_when_missing(client, create_itinerary):
     response = client.delete(f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}")
 
     assert response.status_code == 404
+
+
+def test_create_assignment_moves_booking_to_assigned(
+    client, db_session, itinerary_owners, create_itinerary
+):
+    """Assigning resolves the tourist's pending booking of the itinerary's package."""
+    itinerary_id = create_itinerary()
+    package_id = itinerary_owners["package_id"]
+    _approve_package(db_session, package_id)
+    tourist_id = _create_tourist(client)
+    admin_id = _create_admin(client)
+    client.post(f"/api/packages/{package_id}/bookings", json={"tourist_id": tourist_id})
+
+    response = client.post(
+        f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}", json={"admin_id": admin_id}
+    )
+
+    assert response.status_code == 201
+    booking = booking_service.get_booking(db_session, tourist_id, package_id)
+    assert booking.status is BookingStatus.ASSIGNED
+    assert booking.itinerary_id == itinerary_id
+    assert booking.resolved_date == date.today()
+
+
+def test_assign_itinerary_moves_every_booking_to_assigned(
+    client, db_session, itinerary_owners, create_itinerary, as_user
+):
+    """The bulk endpoint described by the contract assigns several tourists at once."""
+    itinerary_id = create_itinerary()
+    package_id = itinerary_owners["package_id"]
+    _approve_package(db_session, package_id)
+    first = _create_tourist(client, "first@example.com")
+    second = _create_tourist(client, "second@example.com")
+    client.post(f"/api/packages/{package_id}/bookings", json={"tourist_id": first})
+    client.post(f"/api/packages/{package_id}/bookings", json={"tourist_id": second})
+    admin_id = _create_admin(client)
+
+    with as_user(admin_id):
+        response = client.post(
+            f"/api/itineraries/{itinerary_id}/assignments", json={"user_ids": [first, second]}
+        )
+
+    assert response.status_code == 201
+    assert response.json() == {"itinerary_id": itinerary_id, "user_ids": [first, second]}
+    for tourist_id in (first, second):
+        booking = booking_service.get_booking(db_session, tourist_id, package_id)
+        assert booking.status is BookingStatus.ASSIGNED
+        assert booking.itinerary_id == itinerary_id
+
+
+def test_assign_itinerary_enrols_a_tourist_without_booking(
+    client, db_session, itinerary_owners, create_itinerary, as_user
+):
+    """A tourist the admin assigns straight from the queue gets a booking on the spot."""
+    itinerary_id = create_itinerary()
+    package_id = itinerary_owners["package_id"]
+    tourist_id = _create_tourist(client)
+    admin_id = _create_admin(client)
+
+    with as_user(admin_id):
+        response = client.post(
+            f"/api/itineraries/{itinerary_id}/assignments", json={"user_ids": [tourist_id]}
+        )
+
+    assert response.status_code == 201
+    booking = booking_service.get_booking(db_session, tourist_id, package_id)
+    assert booking is not None
+    assert booking.status is BookingStatus.ASSIGNED
+    assert booking.itinerary_id == itinerary_id
+
+
+def test_assign_second_itinerary_of_the_same_package_returns_409(
+    client, db_session, itinerary_owners, create_itinerary, as_user
+):
+    """RN-04: nobody gets two itineraries of the same package."""
+    first = create_itinerary()
+    second = create_itinerary()
+    tourist_id = _create_tourist(client)
+    admin_id = _create_admin(client)
+    with as_user(admin_id):
+        client.post(f"/api/itineraries/{first}/assignments", json={"user_ids": [tourist_id]})
+
+        response = client.post(
+            f"/api/itineraries/{second}/assignments", json={"user_ids": [tourist_id]}
+        )
+
+    assert response.status_code == 409
+
+
+def test_assign_itinerary_requires_an_approved_itinerary(
+    client, db_session, itinerary_owners, create_itinerary
+):
+    itinerary_id = create_itinerary(status=ItineraryStatus.PENDING)
+    tourist_id = _create_tourist(client)
+
+    response = client.post(
+        f"/api/itineraries/{itinerary_id}/assignments", json={"user_ids": [tourist_id]}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Only approved itineraries can be assigned"
+
+
+def test_assign_itinerary_without_tourists_returns_422(client, create_itinerary):
+    itinerary_id = create_itinerary()
+
+    response = client.post(f"/api/itineraries/{itinerary_id}/assignments", json={"user_ids": []})
+
+    assert response.status_code == 422
+
+
+def test_assign_itinerary_without_token_returns_401(anonymous_client, create_itinerary):
+    itinerary_id = create_itinerary()
+    tourist_id = _create_tourist(anonymous_client)
+
+    response = anonymous_client.post(
+        f"/api/itineraries/{itinerary_id}/assignments", json={"user_ids": [tourist_id]}
+    )
+
+    assert response.status_code == 401
+
+
+def test_assign_itinerary_as_tourist_returns_403(
+    client, db_session, create_itinerary, as_user
+):
+    itinerary_id = create_itinerary()
+    tourist_id = _create_tourist(client)
+
+    with as_user(tourist_id):
+        response = client.post(
+            f"/api/itineraries/{itinerary_id}/assignments", json={"user_ids": [tourist_id]}
+        )
+
+    assert response.status_code == 403
+
+
+def test_assigned_booking_leaves_the_pending_queue(
+    client, db_session, itinerary_owners, create_itinerary, as_user
+):
+    """Once assigned, the booking is not pending any more and the tourist cannot cancel it."""
+    itinerary_id = create_itinerary()
+    package_id = itinerary_owners["package_id"]
+    _approve_package(db_session, package_id)
+    tourist_id = _create_tourist(client)
+    admin_id = _create_admin(client)
+    client.post(f"/api/packages/{package_id}/bookings", json={"tourist_id": tourist_id})
+    with as_user(admin_id):
+        client.post(f"/api/itineraries/{itinerary_id}/assignments", json={"user_ids": [tourist_id]})
+
+    pending = client.get("/api/bookings?status=pending")
+
+    assert pending.status_code == 200
+    assert not any(
+        b["tourist_id"] == tourist_id and b["package_id"] == package_id for b in pending.json()
+    )
+    with as_user(tourist_id):
+        response = client.patch(
+            f"/api/packages/{package_id}/bookings/{tourist_id}", json={"status": "cancelled"}
+        )
+
+    assert response.status_code == 409
