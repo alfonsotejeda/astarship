@@ -1,6 +1,6 @@
 """Tests for the best routes over the attraction network."""
 
-from math import degrees
+from math import cos, degrees, radians
 
 import pytest
 
@@ -9,10 +9,11 @@ from app.services.attraction_network.routing import DijkstraCostStrategy, Dijkst
 from app.services.attraction_network.tariff import EARTH_RADIUS_M, TravelMode
 
 
-def _node(node_id: int, meters_north: float) -> Node:
-    """An attraction that many meters north of the first one, all on the same meridian."""
+def _node(node_id: int, meters_north: float, meters_east: float = 0) -> Node:
+    """An attraction that many meters north (and east) of the first one."""
     latitude = 23.0 + degrees(meters_north / EARTH_RADIUS_M)
-    return Node(id=node_id, name=f"Attraction {node_id}", latitude=latitude, longitude=-82.0)
+    longitude = -82.0 + degrees(meters_east / (EARTH_RADIUS_M * cos(radians(latitude))))
+    return Node(id=node_id, name=f"Attraction {node_id}", latitude=latitude, longitude=longitude)
 
 
 # The example worked by hand: C is 1100 m from A (on foot), B is 1300 m from A (by taxi)
@@ -74,3 +75,19 @@ def test_attractions_out_of_reach_have_no_route(network):
 
 def test_an_origin_outside_the_network_reaches_nothing(network):
     assert DijkstraTimeStrategy().routes_from(network, 999) == {}
+
+
+def test_between_equally_cheap_routes_the_quickest_wins():
+    # Two free walks from ORIGIN to TARGET, 2 km apart: straight through MIDDLE (2000 s) or
+    # with a detour through DETOUR (about 2236 s). DETOUR's lower id makes it come out of
+    # the queue first, so without a tie-break the detour would be kept.
+    origin = _node(10, 0)
+    target = _node(20, 2000)
+    middle = _node(30, 1000)
+    detour = _node(1, 1000, meters_east=500)
+    network = AttractionNetwork([origin, target, middle, detour])
+
+    route = DijkstraCostStrategy().routes_from(network, origin.id)[target.id]
+
+    assert route.cost == 0
+    assert route.stops == (origin.id, middle.id, target.id)

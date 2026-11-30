@@ -13,8 +13,11 @@ from typing import Protocol
 from app.services.attraction_network.graph import AttractionNetwork
 from app.services.attraction_network.tariff import Travel
 
-# Which number of a travel the search minimizes: its seconds, its cost...
-Weight = Callable[[Travel], float]
+# The two numbers of a travel the search minimizes: the first decides, the second breaks ties
+Weight = Callable[[Travel], tuple[float, float]]
+
+_NOTHING = (0.0, 0.0)
+_UNREACHED = (inf, inf)
 
 
 @dataclass(frozen=True)
@@ -46,10 +49,10 @@ def shortest_routes(network: AttractionNetwork, origin: int, weight: Weight) -> 
     if network.node(origin) is None:
         return {}
 
-    best = {origin: 0.0}  # the least weight found so far to each attraction
+    best = {origin: _NOTHING}  # the least weight found so far to each attraction
     came_from: dict[int, tuple[int, Travel]] = {}  # the attraction before it, and the travel
     done: set[int] = set()  # attractions whose weight can no longer improve
-    pending = [(0.0, origin)]  # heap of (weight so far, attraction), the least on top
+    pending = [(_NOTHING, origin)]  # heap of (weight so far, attraction), the least on top
 
     while pending:
         so_far, current = heapq.heappop(pending)
@@ -58,13 +61,17 @@ def shortest_routes(network: AttractionNetwork, origin: int, weight: Weight) -> 
         done.add(current)
 
         for edge in network.edges_from(current):
-            through_current = so_far + weight(edge.travel)
-            if through_current < best.get(edge.target, inf):
+            through_current = _add(so_far, weight(edge.travel))
+            if through_current < best.get(edge.target, _UNREACHED):
                 best[edge.target] = through_current
                 came_from[edge.target] = (current, edge.travel)
                 heapq.heappush(pending, (through_current, edge.target))
 
     return {destination: _route_to(destination, came_from) for destination in done}
+
+
+def _add(a: tuple[float, float], b: tuple[float, float]) -> tuple[float, float]:
+    return (a[0] + b[0], a[1] + b[1])
 
 
 def _route_to(destination: int, came_from: dict[int, tuple[int, Travel]]) -> Route:
@@ -87,14 +94,14 @@ class RouteStrategy(Protocol):
 
 
 class DijkstraTimeStrategy:
-    """The quickest route to each attraction; the default criterion."""
+    """The quickest route to each attraction, the cheapest among equally quick; the default."""
 
     def routes_from(self, network: AttractionNetwork, origin: int) -> dict[int, Route]:
-        return shortest_routes(network, origin, lambda travel: travel.seconds)
+        return shortest_routes(network, origin, lambda travel: (travel.seconds, travel.cost))
 
 
 class DijkstraCostStrategy:
-    """The cheapest route to each attraction."""
+    """The cheapest route to each attraction, the quickest among equally cheap."""
 
     def routes_from(self, network: AttractionNetwork, origin: int) -> dict[int, Route]:
-        return shortest_routes(network, origin, lambda travel: travel.cost)
+        return shortest_routes(network, origin, lambda travel: (travel.cost, travel.seconds))
