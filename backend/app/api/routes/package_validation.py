@@ -12,7 +12,9 @@ from app.services import package as package_service
 from app.services import package_validation as validation_service
 
 router = APIRouter(
-    prefix="/packages/{package_id}/validations", tags=["package-validations"]
+    prefix="/packages/{package_id}/validations",
+    tags=["package-validations"],
+    dependencies=[Depends(require_operations_manager)],
 )
 
 

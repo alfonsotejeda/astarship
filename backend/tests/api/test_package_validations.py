@@ -1,6 +1,6 @@
 """Tests for the package validation routes."""
 
-import time
+from datetime import UTC, datetime
 
 
 def _create_user(client, role, email, **fields) -> int:
@@ -31,48 +31,65 @@ def _validate(client, package_id, result, observations=None):
 # --- GET /packages/{package_id}/validations ---
 
 
-def test_list_validations_returns_empty_list_for_package_without_validations(client):
-    admin_id = _create_user(client, "admin", "ana@example.com")
-    package_id = _create_package(client, admin_id)
-
-    response = client.get(f"/api/packages/{package_id}/validations")
-
-    assert response.status_code == 200
-    assert response.json() == []
-
-
-def test_list_validations_returns_the_most_recent_first(client, as_user):
+def test_list_validations_returns_empty_list_for_package_without_validations(client, as_user):
     admin_id = _create_user(client, "admin", "ana@example.com")
     package_id = _create_package(client, admin_id)
     manager_id = _create_manager(client)
 
     with as_user(manager_id):
+        response = client.get(f"/api/packages/{package_id}/validations")
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_list_validations_returns_the_most_recent_first(client, as_user, monkeypatch):
+    admin_id = _create_user(client, "admin", "ana@example.com")
+    package_id = _create_package(client, admin_id)
+    manager_id = _create_manager(client)
+
+    fixed = [
+        datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC),
+        datetime(2026, 1, 1, 12, 0, 1, tzinfo=UTC),
+    ]
+
+    with as_user(manager_id):
+        monkeypatch.setattr("app.models.package_validation._utcnow", lambda: fixed[0])
         first = _validate(client, package_id, "rejected", observations="Needs work")
         assert first.status_code == 201
 
+    # Reabrir el paquete como admin (el PATCH a packages requiere admin)
     assert (
-        client.patch(f"/api/packages/{package_id}", json={"status": "pending"}).status_code
-        == 200
+        client.patch(f"/api/packages/{package_id}", json={"status": "pending"}).status_code == 200
     )
-    time.sleep(0.01)
 
     with as_user(manager_id):
+        monkeypatch.setattr("app.models.package_validation._utcnow", lambda: fixed[1])
         second = _validate(client, package_id, "approved")
         assert second.status_code == 201
 
-    response = client.get(f"/api/packages/{package_id}/validations")
+    # El GET requiere operations_manager
+    with as_user(manager_id):
+        response = client.get(f"/api/packages/{package_id}/validations")
 
     assert response.status_code == 200
     body = response.json()
     assert [v["result"] for v in body] == ["approved", "rejected"]
+    assert datetime.fromisoformat(body[0]["validation_date"]) == fixed[1].replace(tzinfo=None)
+    assert datetime.fromisoformat(body[1]["validation_date"]) == fixed[0].replace(tzinfo=None)
     assert body[0]["observations"] is None
     assert body[1]["observations"] == "Needs work"
     assert body[0]["reviewer_id"] == manager_id
     assert body[0]["reviewer_name"] == "Olga"
+    assert body[1]["reviewer_id"] == manager_id
+    assert body[1]["reviewer_name"] == "Olga"
 
 
-def test_list_validations_returns_404_when_package_missing(client):
-    response = client.get("/api/packages/999999/validations")
+def test_list_validations_returns_404_when_package_missing(client, as_user):
+    manager_id = _create_manager(client)
+
+    with as_user(manager_id):
+        response = client.get("/api/packages/999999/validations")
 
     assert response.status_code == 404
 
@@ -81,6 +98,19 @@ def test_list_validations_requires_authentication(anonymous_client):
     response = anonymous_client.get("/api/packages/1/validations")
 
     assert response.status_code == 401
+
+
+def test_list_validations_forbidden_to_non_operations_manager(client, as_user):
+    admin_id = _create_user(client, "admin", "ana@example.com")
+    package_id = _create_package(client, admin_id)
+    tourist_id = _create_user(client, "tourist", "tim@example.com", age=30)
+    guide_id = _create_user(client, "guide", "lea@example.com", specialty="Nature")
+    admin_tourist_id = _create_user(client, "admin", "admin2@example.com")
+
+    for user_id in (admin_tourist_id, tourist_id, guide_id):
+        with as_user(user_id):
+            response = client.get(f"/api/packages/{package_id}/validations")
+            assert response.status_code == 403
 
 
 # --- POST /packages/{package_id}/validations ---
@@ -154,17 +184,16 @@ def test_create_validation_forbidden_to_non_operations_manager(client, as_user):
     package_id = _create_package(client, admin_id)
     tourist_id = _create_user(client, "tourist", "tim@example.com", age=30)
     guide_id = _create_user(client, "guide", "lea@example.com", specialty="Nature")
+    admin2_id = _create_user(client, "admin", "admin2@example.com")
 
-    for user_id in (tourist_id, guide_id):
+    for user_id in (admin2_id, tourist_id, guide_id):
         with as_user(user_id):
             response = _validate(client, package_id, "approved")
             assert response.status_code == 403
 
 
 def test_create_validation_requires_authentication(anonymous_client):
-    response = anonymous_client.post(
-        "/api/packages/1/validations", json={"result": "approved"}
-    )
+    response = anonymous_client.post("/api/packages/1/validations", json={"result": "approved"})
 
     assert response.status_code == 401
 
@@ -177,7 +206,8 @@ def test_create_validation_returns_409_when_package_already_validated(client, as
     with as_user(manager_id):
         first = _validate(client, package_id, "approved")
         assert first.status_code == 201
-        # Pydantic requires observations when rejected; without them it returns 422 before the service.
+        # Pydantic requires observations when rejected; without them it
+        # returns 422 before the service.
         second = _validate(client, package_id, "rejected", observations="Ya está validado")
 
     assert second.status_code == 409
@@ -196,3 +226,43 @@ def test_create_validation_returns_409_when_package_rejected(client, as_user):
 
     assert second.status_code == 409
     assert client.get(f"/api/packages/{package_id}").json()["status"] == "rejected"
+
+
+def test_create_validation_integrity_error_returns_409_and_session_stays_healthy(
+    client, as_user, monkeypatch
+):
+    admin_id = _create_user(client, "admin", "ana@example.com")
+    package_id = _create_package(client, admin_id)
+    manager_id = _create_manager(client)
+
+    fixed = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+
+    with as_user(manager_id):
+        monkeypatch.setattr("app.models.package_validation._utcnow", lambda: fixed)
+        first = _validate(client, package_id, "approved")
+        assert first.status_code == 201
+
+    # Reabrir el paquete como admin (client por defecto es admin) para superar la
+    # guarda ReviewStatus.PENDING y llegar realmente a db.commit().
+    assert (
+        client.patch(f"/api/packages/{package_id}", json={"status": "pending"}).status_code == 200
+    )
+
+    with as_user(manager_id):
+        # Mismo timestamp: colisión real de PK (package_id, manager_id,
+        # validation_date) que dispara IntegrityError en db.commit().
+        monkeypatch.setattr("app.models.package_validation._utcnow", lambda: fixed)
+        response = _validate(client, package_id, "approved")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Validation conflicts with an existing record or constraint"
+
+    # La sesión sigue sana: reabrir el paquete como admin y validar con fecha distinta.
+    assert (
+        client.patch(f"/api/packages/{package_id}", json={"status": "pending"}).status_code == 200
+    )
+    later = fixed.replace(microsecond=1)
+    with as_user(manager_id):
+        monkeypatch.setattr("app.models.package_validation._utcnow", lambda: later)
+        again = _validate(client, package_id, "rejected", observations="Retry")
+    assert again.status_code == 201

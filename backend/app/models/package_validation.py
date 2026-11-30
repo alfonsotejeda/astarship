@@ -33,7 +33,7 @@ class PackageValidation(Base):
         ForeignKey("operations_managers.id", ondelete="RESTRICT"), primary_key=True
     )
     validation_date: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), primary_key=True, default=_utcnow
+        DateTime(timezone=True), primary_key=True, default=lambda: _utcnow()
     )
 
     result: Mapped[ValidationResult] = mapped_column(status_enum(ValidationResult, name="result"))
