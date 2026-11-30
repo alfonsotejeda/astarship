@@ -131,12 +131,19 @@ def update_booking(db: Session, booking: Booking, data: BookingUpdate) -> Bookin
 def _apply_resolved_date(booking: Booking, status: BookingStatus) -> None:
     """Fill or clear ``resolved_date`` depending on the resulting status.
 
-    A booking that moves to ``rejected`` or ``cancelled`` is resolved today;
-    one that goes back to ``pending`` is unresolved again.
+    A booking is resolved once an itinerary is assigned to it, or once the
+    admin rejects or the tourist cancels it: those three statuses are stamped
+    with today's date, matching the frontend contract (``resolved_date`` is
+    "when it was assigned, rejected or cancelled"). A booking that goes back
+    to ``pending`` is unresolved again.
     """
-    if status in (BookingStatus.REJECTED, BookingStatus.CANCELLED):
+    if status in (
+        BookingStatus.ASSIGNED,
+        BookingStatus.REJECTED,
+        BookingStatus.CANCELLED,
+    ):
         booking.resolved_date = date.today()
-    elif status in (BookingStatus.PENDING, BookingStatus.ASSIGNED):
+    elif status is BookingStatus.PENDING:
         booking.resolved_date = None
 
 

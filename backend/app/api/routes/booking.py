@@ -52,8 +52,12 @@ def _raise_conflict(db: Session, exc: Exception) -> None:
 
 
 def _to_read(booking: Booking) -> BookingRead:
-    """Build the read schema, filling the derived names from the loaded
-    ``tourist`` and ``package`` relationships (session must be open)."""
+    """Build the read schema, filling the derived names from the loaded relationships.
+
+    The derived ``tourist_name`` and ``package_name`` are read from the already
+    loaded ``tourist`` and ``package`` relationships, so the session must still
+    be open when this runs.
+    """
     return BookingRead(
         tourist_id=booking.tourist_id,
         package_id=booking.package_id,

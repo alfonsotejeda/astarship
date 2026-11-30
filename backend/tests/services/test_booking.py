@@ -391,8 +391,37 @@ def test_update_booking_changes_fields(db_session):
     assert updated.requested_start_date == date(2026, 11, 5)
     assert updated.preferred_itinerary_id == itinerary.id
     assert updated.itinerary_id == itinerary.id
-    assert updated.resolved_date is None
+    assert updated.resolved_date == date.today()
     assert updated.booking_date == date(2026, 10, 1)  # unchanged
+
+
+def test_update_booking_assigned_then_pending_unresolves_it(db_session):
+    """The resolution date follows the status: assigned stamps it, pending clears it."""
+    tourist = _create_tourist(db_session)
+    package = _create_package(db_session)
+    itinerary = _create_itinerary(db_session)
+    booking = booking_service.create_booking(
+        db_session,
+        BookingCreate(
+            tourist_id=tourist.id,
+            package_id=package.id,
+            booking_date=date(2026, 10, 1),
+        ),
+    )
+
+    assigned = booking_service.update_booking(
+        db_session,
+        booking,
+        BookingUpdate(status=BookingStatus.ASSIGNED, itinerary_id=itinerary.id),
+    )
+    assert assigned.resolved_date == date.today()
+
+    pending = booking_service.update_booking(
+        db_session, assigned, BookingUpdate(status=BookingStatus.PENDING)
+    )
+
+    assert pending.status is BookingStatus.PENDING
+    assert pending.resolved_date is None
 
 
 def test_update_booking_partial_only_provided_fields(db_session):

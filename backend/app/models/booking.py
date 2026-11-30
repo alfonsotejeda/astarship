@@ -49,8 +49,10 @@ class Booking(Base):
 
     @property
     def tourist_name(self) -> str:
+        """Name of the tourist this booking belongs to."""
         return self.tourist.user.name
 
     @property
     def package_name(self) -> str:
+        """Name of the package this booking is for."""
         return self.package.name

@@ -131,7 +131,7 @@ def test_update_booking_returns_200_and_modified_fields(client, db_session, itin
     assert body["requested_start_date"] == "2026-11-05"
     assert body["preferred_itinerary_id"] == itinerary.id
     assert body["itinerary_id"] == itinerary.id
-    assert body["resolved_date"] is None
+    assert body["resolved_date"] is not None
     assert body["booking_date"] == "2026-10-01"
 
 
