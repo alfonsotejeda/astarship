@@ -13,6 +13,8 @@ from app.schemas.report import (
     Rc1SortColumn,
     Rc2Report,
     Rc2SortColumn,
+    Rc4Report,
+    Rc4SortColumn,
     SortOrder,
 )
 from app.services import report as report_service
@@ -67,3 +69,21 @@ def rc2_most_used_activities(
     """RC-2: activities most used in a package's final itineraries, by effort and category."""
     _check_date_range(date_from, date_to)
     return report_service.rc2_most_used_activities(db, package_id, date_from, date_to, sort, order)
+
+
+@router.get(
+    "/rc4",
+    response_model=Rc4Report,
+    dependencies=[
+        Depends(require_role(UserRole.ADMIN, UserRole.OPERATIONS_MANAGER, UserRole.GUIDE))
+    ],
+)
+def rc4_tourist_experience(
+    itinerary_id: int | None = None,
+    group_id: int | None = None,
+    sort: Rc4SortColumn = Rc4SortColumn.EFFORT,
+    order: SortOrder = SortOrder.ASC,
+    db: Session = Depends(get_db),
+) -> Rc4Report:
+    """RC-4: tourist experience of an itinerary's activities, by effort level."""
+    return report_service.rc4_tourist_experience(db, itinerary_id, group_id, sort, order)

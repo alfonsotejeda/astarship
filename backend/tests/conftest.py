@@ -20,9 +20,13 @@ from app.models.activity_type import ActivityType
 from app.models.assignment import Assignment
 from app.models.attraction import Attraction
 from app.models.category import Category
+from app.models.itinerary_composition import ItineraryComposition
+from app.models.membership import Membership
 from app.models.status import ItineraryStatus
+from app.models.travel_group import TravelGroup
 from app.models.user.admin import Admin
 from app.models.user.user import User
+from app.models.visit import Visit
 from app.schemas.authorization import AuthorizationUpsert
 from app.schemas.itinerary import ItineraryCreate
 from app.schemas.itinerary_composition import ItineraryCompositionCreate
@@ -275,6 +279,131 @@ def rc2_data(db_session: Session, itinerary_owners, insert_activity) -> dict[str
         "hiking_category_id": peak.category_id,
         "water_category_id": water_category.id,
         "itineraries": [first, second, pending, alps, last],
+    }
+
+
+@pytest.fixture
+def rc4_data(db_session, itinerary_owners):
+    """Two itineraries, two travel groups and visits covering every RC-4 outcome.
+
+    Ada and Ben belong to Alpha and are assigned to the first itinerary; Cleo belongs
+    to Beta and is assigned to the second one. The three shared activities are one per
+    effort band, so the report can be checked row by row, by effort and by filter.
+    """
+    package_id, guide_id = itinerary_owners["package_id"], itinerary_owners["guide_id"]
+    admin_id = package_service.get_package(db_session, package_id).admin_id
+
+    itineraries = [
+        itinerary_service.create_itinerary(
+            db_session,
+            ItineraryCreate(
+                creation_date=date(2026, 1, index + 1),
+                activity_count=3,
+                package_id=package_id,
+                guide_id=guide_id,
+            ),
+        ).id
+        for index in range(2)
+    ]
+
+    category = Category(name="RC4 routes")
+    activity_type = ActivityType(code="rc4", name="RC4")
+    attraction = Attraction(name="RC4 place", address="Road 1", latitude=20.0, longitude=-76.0)
+    db_session.add_all([category, activity_type, attraction])
+    db_session.flush()
+    activities = {}
+    for name, effort in (("Canyon", 1), ("Museum", 2), ("Peak", 3)):
+        activity = Activity(
+            name=name,
+            effort_level=effort,
+            duration=60,
+            activity_type_code=activity_type.code,
+            category_id=category.id,
+            guide_id=guide_id,
+            attraction_id=attraction.id,
+        )
+        db_session.add(activity)
+        db_session.flush()
+        activities[name] = activity
+
+    for itinerary_id in itineraries:
+        for order, activity in enumerate(activities.values(), start=1):
+            db_session.add(
+                ItineraryComposition(
+                    itinerary_id=itinerary_id,
+                    activity_id=activity.id,
+                    order=order,
+                    day=1,
+                    start_time=time(hour=8 + order),
+                )
+            )
+
+    alpha = TravelGroup(name="Alpha", guide_id=guide_id)
+    beta = TravelGroup(name="Beta", guide_id=guide_id)
+    db_session.add_all([alpha, beta])
+    db_session.flush()
+
+    tourists = {}
+    for name, group, age in (("Ada", alpha, 30), ("Ben", alpha, 31), ("Cleo", beta, 32)):
+        tourist = user_service.create_user(
+            db_session,
+            TouristCreate(
+                name=name,
+                role="tourist",
+                email=f"{name.lower()}@example.com",
+                password="x",
+                age=age,
+            ),
+        )
+        db_session.add(Membership(tourist_id=tourist.id, travel_group_id=group.id))
+        tourists[name] = tourist
+
+    assignment_date = date(2026, 2, 1)
+    for itinerary_id, tourist in (
+        (itineraries[0], tourists["Ada"]),
+        (itineraries[0], tourists["Ben"]),
+        (itineraries[1], tourists["Cleo"]),
+    ):
+        db_session.add(
+            Assignment(
+                itinerary_id=itinerary_id,
+                tourist_id=tourist.id,
+                assignment_date=assignment_date,
+                admin_id=admin_id,
+            )
+        )
+    db_session.commit()
+
+    def add_visit(itinerary_index, tourist_name, activity_name, status, rating=None):
+        visit = Visit(
+            itinerary_id=itineraries[itinerary_index],
+            tourist_id=tourists[tourist_name].id,
+            assignment_date=assignment_date,
+            activity_id=activities[activity_name].id,
+            status=status,
+            rating=rating,
+        )
+        db_session.add(visit)
+        db_session.commit()
+        return visit
+
+    # Canyon (low) is always rated highly; Museum and Peak have skips and low ratings.
+    add_visit(0, "Ada", "Canyon", "done", 5)
+    add_visit(0, "Ben", "Canyon", "done", 4)
+    add_visit(0, "Ada", "Museum", "done", 3)
+    add_visit(0, "Ben", "Museum", "skipped")
+    add_visit(0, "Ada", "Peak", "done", 2)
+    add_visit(0, "Ben", "Peak", "skipped")
+    add_visit(1, "Cleo", "Canyon", "done", 5)
+    add_visit(1, "Cleo", "Museum", "skipped")
+
+    return {
+        "itineraries": itineraries,
+        "groups": {"alpha": alpha.id, "beta": beta.id},
+        "activities": {name: activity.id for name, activity in activities.items()},
+        "tourists": {name: tourist.id for name, tourist in tourists.items()},
+        "assignment_date": assignment_date,
+        "add_visit": add_visit,
     }
 
 
