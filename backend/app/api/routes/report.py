@@ -15,6 +15,9 @@ from app.schemas.report import (
     Rc2SortColumn,
     Rc4Report,
     Rc4SortColumn,
+    Rc5Report,
+    Rc5Set,
+    Rc5SortColumn,
     SortOrder,
 )
 from app.services import report as report_service
@@ -87,3 +90,23 @@ def rc4_tourist_experience(
 ) -> Rc4Report:
     """RC-4: tourist experience of an itinerary's activities, by effort level."""
     return report_service.rc4_tourist_experience(db, itinerary_id, group_id, sort, order)
+
+
+@router.get(
+    "/rc5",
+    response_model=Rc5Report,
+    dependencies=[
+        Depends(require_role(UserRole.ADMIN, UserRole.OPERATIONS_MANAGER, UserRole.GUIDE))
+    ],
+)
+def rc5_compare_packages(
+    set: Rc5Set = Rc5Set.ALL,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    sort: Rc5SortColumn = Rc5SortColumn.PACKAGE,
+    order: SortOrder = SortOrder.ASC,
+    db: Session = Depends(get_db),
+) -> Rc5Report:
+    """RC-5: compare itineraries of different packages against their parametrization."""
+    _check_date_range(date_from, date_to)
+    return report_service.rc5_compare_packages(db, set, date_from, date_to, sort, order)
