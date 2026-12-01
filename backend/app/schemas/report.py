@@ -132,9 +132,9 @@ class Rc5EffortChartPoint(BaseModel):
 
     package_id: int
     package_name: str
-    bajo: int
-    medio: int
-    alto: int
+    low: int
+    medium: int
+    high: int
 
 
 class Rc5Row(BaseModel):

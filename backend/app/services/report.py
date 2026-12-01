@@ -535,9 +535,18 @@ def rc4_tourist_experience(
 
 _RC5_TYPE_CODES = ("visita", "excursion", "taller")
 _RC5_TYPE_ORDER = {code: index for index, code in enumerate(_RC5_TYPE_CODES)}
-_RC5_BANDS = ("bajo", "medio", "alto")
+_RC5_BANDS = tuple(level.value for level in EffortLevel)
 _RC5_CRITERIA = 4
 _RC5_LATE_HOUR = 17
+
+
+def _rc5_band(effort: int) -> str:
+    """Return the effort band key shared by the report charts."""
+    if effort <= 1:
+        return EffortLevel.LOW.value
+    if effort == 2:
+        return EffortLevel.MEDIUM.value
+    return EffortLevel.HIGH.value
 
 
 def _rc5_quota(value: int, activity_count: int) -> int:
@@ -671,10 +680,7 @@ def rc5_compare_packages(
         activities = stops[itinerary.id]
         type_counts = Counter(code for code, *_ in activities)
         category_counts = Counter(category_id for _, category_id, _, _ in activities)
-        bands = Counter(
-            "bajo" if effort <= 1 else "medio" if effort == 2 else "alto"
-            for _, _, effort, _ in activities
-        )
+        bands = Counter(_rc5_band(effort) for _, _, effort, _ in activities)
         effort_bands[itinerary.id] = bands
         package_categories = coverage[itinerary.package_id]
         requested = itinerary.activity_count
@@ -711,7 +717,7 @@ def rc5_compare_packages(
                 proportion=_rc5_percentages(type_counts),
                 covered_categories=len(package_categories.intersection(category_counts)),
                 package_categories=len(package_categories),
-                high_effort=bands["alto"],
+                high_effort=bands[EffortLevel.HIGH.value],
                 criteria_met=criteria_met,
                 criteria_total=_RC5_CRITERIA,
                 balanced=criteria_met == _RC5_CRITERIA,

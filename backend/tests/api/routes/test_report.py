@@ -398,9 +398,21 @@ def test_rc5_returns_rows_charts_and_summary(client, rc5_data):
     ]
     assert body["rows"][1]["proportion"] == [33, 33, 34]
     assert body["rows"][1]["balanced"] is True
-    assert [(point["package_name"], point["alto"]) for point in body["effort_chart"]] == [
-        ("Alps", 1),
-        ("Andes", 1),
+    assert body["effort_chart"] == [
+        {
+            "package_id": rc5_data["packages"]["alps"],
+            "package_name": "Alps",
+            "low": 1,
+            "medium": 0,
+            "high": 1,
+        },
+        {
+            "package_id": rc5_data["packages"]["andes"],
+            "package_name": "Andes",
+            "low": 2,
+            "medium": 1,
+            "high": 1,
+        },
     ]
     assert body["summary"] == {
         "itineraries": 3,
