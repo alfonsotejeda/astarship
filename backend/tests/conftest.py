@@ -197,6 +197,88 @@ def insert_activity(db_session: Session) -> Callable[..., Activity]:
 
 
 @pytest.fixture
+def rc2_data(db_session: Session, itinerary_owners, insert_activity) -> dict[str, object]:
+    """Activities of every effort level in approved, pending and out-of-range itineraries."""
+    peak = insert_activity("Peak")
+    water_category = Category(name="Water")
+    boat_type = ActivityType(code="boat", name="Boat")
+    db_session.add_all([water_category, boat_type])
+    db_session.flush()
+
+    forest = Activity(
+        name="Forest",
+        effort_level=2,
+        duration=30,
+        activity_type_code=peak.activity_type_code,
+        category_id=peak.category_id,
+        guide_id=peak.guide_id,
+        attraction_id=peak.attraction_id,
+    )
+    river = Activity(
+        name="River",
+        effort_level=1,
+        duration=45,
+        activity_type_code=boat_type.code,
+        category_id=water_category.id,
+        guide_id=peak.guide_id,
+        attraction_id=peak.attraction_id,
+    )
+    db_session.add_all([forest, river])
+    db_session.commit()
+
+    andes_id = itinerary_owners["package_id"]
+    admin_id = package_service.get_package(db_session, andes_id).admin_id
+    alps_id = package_service.create_package(
+        db_session, PackageCreate(name="Alps", destination="Swiss", admin_id=admin_id)
+    ).id
+
+    def add_itinerary(
+        package_id: int, created: date, status: ItineraryStatus, activity_ids: list[int]
+    ) -> int:
+        itinerary = itinerary_service.create_itinerary(
+            db_session,
+            ItineraryCreate(
+                creation_date=created,
+                activity_count=len(activity_ids),
+                package_id=package_id,
+                guide_id=itinerary_owners["guide_id"],
+            ),
+        )
+        itinerary.status = status
+        db_session.commit()
+        for order, activity_id in enumerate(activity_ids, start=1):
+            composition_service.create_composition(
+                db_session,
+                itinerary.id,
+                activity_id,
+                ItineraryCompositionCreate(order=order, day=1, start_time=time(9, 0)),
+            )
+        return itinerary.id
+
+    first = add_itinerary(
+        andes_id, date(2026, 1, 10), ItineraryStatus.APPROVED, [peak.id, forest.id]
+    )
+    second = add_itinerary(
+        andes_id, date(2026, 2, 10), ItineraryStatus.APPROVED, [peak.id, river.id]
+    )
+    pending = add_itinerary(andes_id, date(2026, 2, 11), ItineraryStatus.PENDING, [peak.id])
+    alps = add_itinerary(alps_id, date(2026, 3, 10), ItineraryStatus.APPROVED, [river.id])
+    last = add_itinerary(
+        andes_id, date(2026, 3, 15), ItineraryStatus.APPROVED, [peak.id, forest.id]
+    )
+    return {
+        "andes_id": andes_id,
+        "alps_id": alps_id,
+        "peak_id": peak.id,
+        "forest_id": forest.id,
+        "river_id": river.id,
+        "hiking_category_id": peak.category_id,
+        "water_category_id": water_category.id,
+        "itineraries": [first, second, pending, alps, last],
+    }
+
+
+@pytest.fixture
 def visit_scenario(
     db_session: Session,
     itinerary_owners: dict[str, int],
