@@ -15,6 +15,14 @@ class SortOrder(StrEnum):
     DESC = "desc"
 
 
+class EffortLevel(StrEnum):
+    """Effort band shown in the reports, derived from the activity's numeric level."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
 class Rc5Set(StrEnum):
     """Subset of itineraries the RC-5 comparison is restricted to."""
 
@@ -167,3 +175,130 @@ class Rc5Report(BaseModel):
     type_chart: list[Rc5TypeChartPoint]
     effort_chart: list[Rc5EffortChartPoint]
     summary: Rc5Summary
+
+
+class Rc2SortColumn(StrEnum):
+    """Columns the RC-2 table can be sorted by."""
+
+    ACTIVITY_ID = "activity_id"
+    ACTIVITY_NAME = "activity_name"
+    CATEGORY_ID = "category_id"
+    CATEGORY = "category_name"
+    ACTIVITY_TYPE_CODE = "activity_type_code"
+    ACTIVITY_TYPE = "activity_type_name"
+    EFFORT = "effort"
+    USES = "uses"
+    PERCENTAGE = "percentage"
+
+
+class Rc2Row(BaseModel):
+    """Activity used in final itineraries, with its category, type and effort band."""
+
+    activity_id: int
+    activity_name: str
+    category_id: int
+    category_name: str
+    activity_type_code: str
+    activity_type_name: str
+    effort: EffortLevel
+    uses: int
+    percentage: float
+
+
+class Rc2ChartPoint(BaseModel):
+    """Uses of one category's activities, stacked by effort level."""
+
+    category_id: int
+    category: str
+    low: int
+    medium: int
+    high: int
+
+
+class Rc2Summary(BaseModel):
+    """Totals shown in the RC-2 tiles."""
+
+    final_itineraries: int
+    distinct_activities: int
+    total_uses: int
+    high_effort_uses: int
+
+
+class Rc2Report(BaseModel):
+    """RC-2 table rows, the category by effort chart data and the summary tiles."""
+
+    rows: list[Rc2Row]
+    chart: list[Rc2ChartPoint]
+    summary: Rc2Summary
+
+
+class Rc4SortColumn(StrEnum):
+    """Columns the RC-4 table can be sorted by."""
+
+    ACTIVITY_ID = "id"
+    ACTIVITY_NAME = "activity_name"
+    EFFORT = "effort"
+    VISITS = "visits"
+    COMPLETED = "completed"
+    RATING = "rating"
+    SATISFACTION = "satisfaction"
+    ABANDONMENT = "abandonment"
+
+
+class Rc4Row(BaseModel):
+    """Activity of an itinerary with its tourists' experience."""
+
+    id: int
+    activity_name: str
+    effort: EffortLevel
+    visits: int
+    completed: int
+    rating: float | None
+    satisfaction: float
+    abandonment: float
+
+
+class Rc4ChartPoint(BaseModel):
+    """Satisfaction and abandonment rates of one effort level."""
+
+    effort: EffortLevel
+    label: str
+    satisfaction: float
+    abandonment: float
+
+
+class Rc4Summary(BaseModel):
+    """Totals shown in the RC-4 tiles."""
+
+    visits: int
+    completed: int
+    skipped: int
+    rated: int
+    tourists: int
+    rating: float | None
+    satisfaction: float
+    abandonment: float
+
+
+class Rc4Itinerary(BaseModel):
+    """Itinerary offered as a filter option."""
+
+    id: int
+    package_name: str
+
+
+class Rc4Group(BaseModel):
+    """Travel group offered as a filter option."""
+
+    id: int
+    name: str
+
+
+class Rc4Report(BaseModel):
+    """RC-4 table rows, effort chart data, summary and filter options."""
+
+    rows: list[Rc4Row]
+    chart: list[Rc4ChartPoint]
+    summary: Rc4Summary
+    itineraries: list[Rc4Itinerary]
+    groups: list[Rc4Group]
