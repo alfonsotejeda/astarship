@@ -2,6 +2,8 @@
 
 from datetime import date
 
+import pytest
+
 from app.schemas.itinerary import ItineraryCreate
 from app.services import itinerary as itinerary_service
 
@@ -145,20 +147,170 @@ def test_rc1_requires_authentication(anonymous_client):
     assert response.status_code == 401
 
 
+def test_rc2_returns_rows_chart_and_summary(client, rc2_data):
+    response = client.get("/api/reports/rc2")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["rows"] == [
+        {
+            "activity_id": rc2_data["peak_id"],
+            "activity_name": "Peak",
+            "category_id": rc2_data["hiking_category_id"],
+            "category_name": "Hiking routes",
+            "activity_type_code": "hike",
+            "activity_type_name": "Hike",
+            "effort": "high",
+            "uses": 3,
+            "percentage": pytest.approx(3 / 7 * 100),
+        },
+        {
+            "activity_id": rc2_data["forest_id"],
+            "activity_name": "Forest",
+            "category_id": rc2_data["hiking_category_id"],
+            "category_name": "Hiking routes",
+            "activity_type_code": "hike",
+            "activity_type_name": "Hike",
+            "effort": "medium",
+            "uses": 2,
+            "percentage": pytest.approx(2 / 7 * 100),
+        },
+        {
+            "activity_id": rc2_data["river_id"],
+            "activity_name": "River",
+            "category_id": rc2_data["water_category_id"],
+            "category_name": "Water",
+            "activity_type_code": "boat",
+            "activity_type_name": "Boat",
+            "effort": "low",
+            "uses": 2,
+            "percentage": pytest.approx(2 / 7 * 100),
+        },
+    ]
+    assert body["chart"] == [
+        {
+            "category_id": rc2_data["hiking_category_id"],
+            "category": "Hiking routes",
+            "low": 0,
+            "medium": 2,
+            "high": 3,
+        },
+        {
+            "category_id": rc2_data["water_category_id"],
+            "category": "Water",
+            "low": 2,
+            "medium": 0,
+            "high": 0,
+        },
+    ]
+    assert body["summary"] == {
+        "final_itineraries": 4,
+        "distinct_activities": 3,
+        "total_uses": 7,
+        "high_effort_uses": 3,
+    }
+
+
+def test_rc2_applies_package_and_date_filters(client, rc2_data):
+    other_package = client.get("/api/reports/rc2", params={"package_id": rc2_data["alps_id"]})
+    out_of_range = client.get("/api/reports/rc2", params={"date_from": "2026-04-01"})
+    in_range = client.get(
+        "/api/reports/rc2",
+        params={
+            "package_id": rc2_data["andes_id"],
+            "date_from": "2026-02-01",
+            "date_to": "2026-02-28",
+        },
+    )
+
+    assert [row["activity_name"] for row in other_package.json()["rows"]] == ["River"]
+    assert other_package.json()["summary"]["final_itineraries"] == 1
+    assert out_of_range.json() == {
+        "rows": [],
+        "chart": [],
+        "summary": {
+            "final_itineraries": 0,
+            "distinct_activities": 0,
+            "total_uses": 0,
+            "high_effort_uses": 0,
+        },
+    }
+    assert [row["activity_name"] for row in in_range.json()["rows"]] == ["Peak", "River"]
+    assert in_range.json()["summary"]["final_itineraries"] == 1
+
+
+def test_rc2_accepts_sort_column_and_order(client, rc2_data):
+    response = client.get("/api/reports/rc2", params={"sort": "effort", "order": "asc"})
+
+    assert [row["activity_name"] for row in response.json()["rows"]] == [
+        "River",
+        "Forest",
+        "Peak",
+    ]
+
+
+def test_rc2_rejects_unknown_sort_column(client):
+    response = client.get("/api/reports/rc2", params={"sort": "password"})
+
+    assert response.status_code == 422
+
+
+def test_rc2_rejects_inverted_date_range(client):
+    response = client.get(
+        "/api/reports/rc2", params={"date_from": "2026-02-01", "date_to": "2026-01-01"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_rc2_is_available_to_the_operations_manager(client, as_user, rc2_data):
+    manager_id = _create_user(client, "operations_manager", "rc2-manager@example.com")
+
+    with as_user(manager_id):
+        response = client.get("/api/reports/rc2")
+
+    assert response.status_code == 200
+    assert len(response.json()["rows"]) == 3
+
+
+def test_rc2_is_forbidden_to_tourists(client, as_user, rc2_data):
+    tourist_id = _create_user(client, "tourist", "rc2-tourist@example.com", age=30)
+
+    with as_user(tourist_id):
+        response = client.get("/api/reports/rc2")
+
+    assert response.status_code == 403
+
+
+def test_rc2_shows_a_guide_every_package(client, as_user, itinerary_owners, rc2_data):
+    with as_user(itinerary_owners["guide_id"]):
+        response = client.get("/api/reports/rc2")
+
+    assert response.status_code == 200
+    # The guide is only authorized for Andes, but the report counts the Alps itinerary too.
+    assert response.json()["summary"]["final_itineraries"] == 4
+
+
+def test_rc2_requires_authentication(anonymous_client):
+    response = anonymous_client.get("/api/reports/rc2")
+
+    assert response.status_code == 401
+
+
 def test_rc4_returns_rows_chart_summary_and_filter_options(client, rc4_data):
     response = client.get("/api/reports/rc4")
 
     assert response.status_code == 200
     body = response.json()
     assert [(row["id"], row["effort"], row["visits"]) for row in body["rows"]] == [
-        (rc4_data["activities"]["Canyon"], "bajo", 3),
-        (rc4_data["activities"]["Museum"], "medio", 3),
-        (rc4_data["activities"]["Peak"], "alto", 2),
+        (rc4_data["activities"]["Canyon"], "low", 3),
+        (rc4_data["activities"]["Museum"], "medium", 3),
+        (rc4_data["activities"]["Peak"], "high", 2),
     ]
     assert [(point["effort"], point["label"]) for point in body["chart"]] == [
-        ("bajo", "Bajo"),
-        ("medio", "Medio"),
-        ("alto", "Alto"),
+        ("low", "Bajo"),
+        ("medium", "Medio"),
+        ("high", "Alto"),
     ]
     assert body["summary"] == {
         "visits": 8,

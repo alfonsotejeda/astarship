@@ -22,17 +22,19 @@ from app.models.attraction import Attraction
 from app.models.category import Category
 from app.models.itinerary_composition import ItineraryComposition
 from app.models.membership import Membership
-from app.models.status import ItineraryStatus, VisitStatus
+from app.models.status import ItineraryStatus
 from app.models.travel_group import TravelGroup
 from app.models.user.admin import Admin
 from app.models.user.user import User
 from app.models.visit import Visit
 from app.schemas.authorization import AuthorizationUpsert
 from app.schemas.itinerary import ItineraryCreate
+from app.schemas.itinerary_composition import ItineraryCompositionCreate
 from app.schemas.package import PackageCreate
 from app.schemas.user import AdminCreate, GuideCreate, TouristCreate
 from app.services import authorization as authorization_service
 from app.services import itinerary as itinerary_service
+from app.services import itinerary_composition as composition_service
 from app.services import package as package_service
 from app.services import user as user_service
 
@@ -199,6 +201,88 @@ def insert_activity(db_session: Session) -> Callable[..., Activity]:
 
 
 @pytest.fixture
+def rc2_data(db_session: Session, itinerary_owners, insert_activity) -> dict[str, object]:
+    """Activities of every effort level in approved, pending and out-of-range itineraries."""
+    peak = insert_activity("Peak")
+    water_category = Category(name="Water")
+    boat_type = ActivityType(code="boat", name="Boat")
+    db_session.add_all([water_category, boat_type])
+    db_session.flush()
+
+    forest = Activity(
+        name="Forest",
+        effort_level=2,
+        duration=30,
+        activity_type_code=peak.activity_type_code,
+        category_id=peak.category_id,
+        guide_id=peak.guide_id,
+        attraction_id=peak.attraction_id,
+    )
+    river = Activity(
+        name="River",
+        effort_level=1,
+        duration=45,
+        activity_type_code=boat_type.code,
+        category_id=water_category.id,
+        guide_id=peak.guide_id,
+        attraction_id=peak.attraction_id,
+    )
+    db_session.add_all([forest, river])
+    db_session.commit()
+
+    andes_id = itinerary_owners["package_id"]
+    admin_id = package_service.get_package(db_session, andes_id).admin_id
+    alps_id = package_service.create_package(
+        db_session, PackageCreate(name="Alps", destination="Swiss", admin_id=admin_id)
+    ).id
+
+    def add_itinerary(
+        package_id: int, created: date, status: ItineraryStatus, activity_ids: list[int]
+    ) -> int:
+        itinerary = itinerary_service.create_itinerary(
+            db_session,
+            ItineraryCreate(
+                creation_date=created,
+                activity_count=len(activity_ids),
+                package_id=package_id,
+                guide_id=itinerary_owners["guide_id"],
+            ),
+        )
+        itinerary.status = status
+        db_session.commit()
+        for order, activity_id in enumerate(activity_ids, start=1):
+            composition_service.create_composition(
+                db_session,
+                itinerary.id,
+                activity_id,
+                ItineraryCompositionCreate(order=order, day=1, start_time=time(9, 0)),
+            )
+        return itinerary.id
+
+    first = add_itinerary(
+        andes_id, date(2026, 1, 10), ItineraryStatus.APPROVED, [peak.id, forest.id]
+    )
+    second = add_itinerary(
+        andes_id, date(2026, 2, 10), ItineraryStatus.APPROVED, [peak.id, river.id]
+    )
+    pending = add_itinerary(andes_id, date(2026, 2, 11), ItineraryStatus.PENDING, [peak.id])
+    alps = add_itinerary(alps_id, date(2026, 3, 10), ItineraryStatus.APPROVED, [river.id])
+    last = add_itinerary(
+        andes_id, date(2026, 3, 15), ItineraryStatus.APPROVED, [peak.id, forest.id]
+    )
+    return {
+        "andes_id": andes_id,
+        "alps_id": alps_id,
+        "peak_id": peak.id,
+        "forest_id": forest.id,
+        "river_id": river.id,
+        "hiking_category_id": peak.category_id,
+        "water_category_id": water_category.id,
+        "itineraries": [first, second, pending, alps, last],
+    }
+
+
+@pytest.fixture
 def rc4_data(db_session, itinerary_owners):
     """Two itineraries, two travel groups and visits covering every RC-4 outcome.
 
@@ -274,13 +358,19 @@ def rc4_data(db_session, itinerary_owners):
         db_session.add(Membership(tourist_id=tourist.id, travel_group_id=group.id))
         tourists[name] = tourist
 
+    assignment_date = date(2026, 2, 1)
     for itinerary_id, tourist in (
         (itineraries[0], tourists["Ada"]),
         (itineraries[0], tourists["Ben"]),
         (itineraries[1], tourists["Cleo"]),
     ):
         db_session.add(
-            Assignment(itinerary_id=itinerary_id, tourist_id=tourist.id, admin_id=admin_id)
+            Assignment(
+                itinerary_id=itinerary_id,
+                tourist_id=tourist.id,
+                assignment_date=assignment_date,
+                admin_id=admin_id,
+            )
         )
     db_session.commit()
 
@@ -288,6 +378,7 @@ def rc4_data(db_session, itinerary_owners):
         visit = Visit(
             itinerary_id=itineraries[itinerary_index],
             tourist_id=tourists[tourist_name].id,
+            assignment_date=assignment_date,
             activity_id=activities[activity_name].id,
             status=status,
             rating=rating,
@@ -297,19 +388,81 @@ def rc4_data(db_session, itinerary_owners):
         return visit
 
     # Canyon (low) is always rated highly; Museum and Peak have skips and low ratings.
-    add_visit(0, "Ada", "Canyon", VisitStatus.DONE, 5)
-    add_visit(0, "Ben", "Canyon", VisitStatus.DONE, 4)
-    add_visit(0, "Ada", "Museum", VisitStatus.DONE, 3)
-    add_visit(0, "Ben", "Museum", VisitStatus.SKIPPED)
-    add_visit(0, "Ada", "Peak", VisitStatus.DONE, 2)
-    add_visit(0, "Ben", "Peak", VisitStatus.SKIPPED)
-    add_visit(1, "Cleo", "Canyon", VisitStatus.DONE, 5)
-    add_visit(1, "Cleo", "Museum", VisitStatus.SKIPPED)
+    add_visit(0, "Ada", "Canyon", "done", 5)
+    add_visit(0, "Ben", "Canyon", "done", 4)
+    add_visit(0, "Ada", "Museum", "done", 3)
+    add_visit(0, "Ben", "Museum", "skipped")
+    add_visit(0, "Ada", "Peak", "done", 2)
+    add_visit(0, "Ben", "Peak", "skipped")
+    add_visit(1, "Cleo", "Canyon", "done", 5)
+    add_visit(1, "Cleo", "Museum", "skipped")
 
     return {
         "itineraries": itineraries,
         "groups": {"alpha": alpha.id, "beta": beta.id},
         "activities": {name: activity.id for name, activity in activities.items()},
         "tourists": {name: tourist.id for name, tourist in tourists.items()},
+        "assignment_date": assignment_date,
         "add_visit": add_visit,
+    }
+
+
+@pytest.fixture
+def visit_scenario(
+    db_session: Session,
+    itinerary_owners: dict[str, int],
+    insert_activity: Callable[..., Activity],
+) -> dict:
+    """An itinerary with two activities assigned to two tourists, plus rows for edge cases."""
+    admin = user_service.create_user(
+        db_session,
+        AdminCreate(name="Boss", role="admin", email="visit-boss@example.com", password="x"),
+    )
+    tourists = [
+        user_service.create_user(
+            db_session,
+            TouristCreate(
+                name=name,
+                role="tourist",
+                email=f"visit-{name.lower()}@example.com",
+                password="x",
+                age=30,
+            ),
+        )
+        for name in ("Ada", "Bob", "Eve")
+    ]
+    itinerary = itinerary_service.create_itinerary(
+        db_session,
+        ItineraryCreate(creation_date=date(2026, 1, 1), activity_count=2, **itinerary_owners),
+    )
+    activities = [insert_activity(name) for name in ("Museum", "Hike", "Outside")]
+    # Only the first two activities belong to the itinerary.
+    for order, activity in enumerate(activities[:2], start=1):
+        composition_service.create_composition(
+            db_session,
+            itinerary.id,
+            activity.id,
+            ItineraryCompositionCreate(order=order, day=1, start_time=time(8 + order)),
+        )
+    # Ada and Bob have the itinerary assigned on the same date; Eve does not.
+    assignment_date = date(2026, 3, 1)
+    for tourist in tourists[:2]:
+        db_session.add(
+            Assignment(
+                itinerary_id=itinerary.id,
+                tourist_id=tourist.id,
+                assignment_date=assignment_date,
+                admin_id=admin.id,
+            )
+        )
+    db_session.commit()
+    return {
+        "itinerary_id": itinerary.id,
+        "tourist_id": tourists[0].id,
+        "other_tourist_id": tourists[1].id,
+        "stranger_id": tourists[2].id,
+        "admin_id": admin.id,
+        "assignment_date": assignment_date,
+        "activity_ids": [a.id for a in activities[:2]],
+        "outside_activity_id": activities[2].id,
     }

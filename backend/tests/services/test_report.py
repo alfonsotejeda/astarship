@@ -11,7 +11,13 @@ from app.schemas.itinerary import ItineraryCreate
 from app.schemas.package import PackageCreate
 from app.schemas.proportion_category import ProportionCategoryCreate
 from app.schemas.proportion_type import ProportionTypeCreate
-from app.schemas.report import EffortLevel, Rc1SortColumn, Rc4SortColumn, SortOrder
+from app.schemas.report import (
+    EffortLevel,
+    Rc1SortColumn,
+    Rc2SortColumn,
+    Rc4SortColumn,
+    SortOrder,
+)
 from app.schemas.user import GuideCreate
 from app.services import activity_type as activity_type_service
 from app.services import category as category_service
@@ -156,13 +162,130 @@ def test_rc1_is_empty_without_itineraries(db_session):
     assert report.chart == []
 
 
+def test_rc2_counts_uses_of_approved_itineraries_only(db_session, rc2_data):
+    report = report_service.rc2_most_used_activities(db_session)
+
+    assert [(row.activity_name, row.effort, row.uses, row.percentage) for row in report.rows] == [
+        ("Peak", EffortLevel.HIGH, 3, pytest.approx(3 / 7 * 100)),
+        ("Forest", EffortLevel.MEDIUM, 2, pytest.approx(2 / 7 * 100)),
+        ("River", EffortLevel.LOW, 2, pytest.approx(2 / 7 * 100)),
+    ]
+
+
+def test_rc2_returns_activity_details(db_session, rc2_data):
+    report = report_service.rc2_most_used_activities(db_session)
+
+    peak = next(row for row in report.rows if row.activity_id == rc2_data["peak_id"])
+    river = next(row for row in report.rows if row.activity_id == rc2_data["river_id"])
+    assert (peak.activity_name, peak.activity_type_code, peak.activity_type_name) == (
+        "Peak",
+        "hike",
+        "Hike",
+    )
+    assert peak.category_id == rc2_data["hiking_category_id"]
+    assert peak.category_name == "Hiking routes"
+    assert (river.activity_type_code, river.activity_type_name, river.category_name) == (
+        "boat",
+        "Boat",
+        "Water",
+    )
+
+
+def test_rc2_sorts_by_uses_descending_by_default(db_session, rc2_data):
+    report = report_service.rc2_most_used_activities(db_session)
+
+    assert [row.activity_name for row in report.rows] == ["Peak", "Forest", "River"]
+
+
+@pytest.mark.parametrize(
+    ("sort", "order", "expected"),
+    [
+        (Rc2SortColumn.ACTIVITY_NAME, SortOrder.ASC, ["Forest", "Peak", "River"]),
+        (Rc2SortColumn.CATEGORY, SortOrder.ASC, ["Peak", "Forest", "River"]),
+        (Rc2SortColumn.ACTIVITY_TYPE, SortOrder.ASC, ["River", "Peak", "Forest"]),
+        (Rc2SortColumn.EFFORT, SortOrder.ASC, ["River", "Forest", "Peak"]),
+        (Rc2SortColumn.USES, SortOrder.ASC, ["Forest", "River", "Peak"]),
+        (Rc2SortColumn.PERCENTAGE, SortOrder.DESC, ["Peak", "Forest", "River"]),
+    ],
+)
+def test_rc2_sorts_by_the_requested_column(db_session, rc2_data, sort, order, expected):
+    report = report_service.rc2_most_used_activities(db_session, sort=sort, order=order)
+
+    assert [row.activity_name for row in report.rows] == expected
+
+
+def test_rc2_filters_by_package(db_session, rc2_data):
+    report = report_service.rc2_most_used_activities(db_session, package_id=rc2_data["andes_id"])
+
+    assert [(row.activity_name, row.uses) for row in report.rows] == [
+        ("Peak", 3),
+        ("Forest", 2),
+        ("River", 1),
+    ]
+    assert report.summary.final_itineraries == 3
+    assert report.summary.total_uses == 6
+
+
+def test_rc2_filters_by_date_range(db_session, rc2_data):
+    report = report_service.rc2_most_used_activities(
+        db_session, date_from=date(2026, 2, 1), date_to=date(2026, 2, 28)
+    )
+
+    assert [(row.activity_name, row.uses) for row in report.rows] == [
+        ("Peak", 1),
+        ("River", 1),
+    ]
+    assert report.summary.final_itineraries == 1
+
+
+def test_rc2_chart_stacks_uses_by_category_and_effort(db_session, rc2_data):
+    report = report_service.rc2_most_used_activities(db_session)
+
+    assert [(point.category, point.low, point.medium, point.high) for point in report.chart] == [
+        ("Hiking routes", 0, 2, 3),
+        ("Water", 2, 0, 0),
+    ]
+
+
+def test_rc2_chart_uses_the_same_filters(db_session, rc2_data):
+    report = report_service.rc2_most_used_activities(db_session, package_id=rc2_data["alps_id"])
+
+    assert [(point.category, point.low, point.medium, point.high) for point in report.chart] == [
+        ("Water", 1, 0, 0)
+    ]
+
+
+def test_rc2_summarizes_final_itineraries_and_high_effort(db_session, rc2_data):
+    report = report_service.rc2_most_used_activities(db_session)
+
+    assert report.summary.model_dump() == {
+        "final_itineraries": 4,
+        "distinct_activities": 3,
+        "total_uses": 7,
+        "high_effort_uses": 3,
+    }
+
+
+def test_rc2_is_empty_without_final_itineraries(db_session):
+    report = report_service.rc2_most_used_activities(db_session)
+
+    assert report.rows == []
+    assert report.chart == []
+    assert report.summary.model_dump() == {
+        "final_itineraries": 0,
+        "distinct_activities": 0,
+        "total_uses": 0,
+        "high_effort_uses": 0,
+    }
+
+
 def test_rc4_groups_visits_by_activity_with_experience_rates(db_session, rc4_data):
     report = report_service.rc4_tourist_experience(db_session)
 
     assert [(row.id, row.effort, row.visits) for row in report.rows] == [
-        (rc4_data["activities"]["Canyon"], EffortLevel.BAJO, 3),
-        (rc4_data["activities"]["Museum"], EffortLevel.MEDIO, 3),
-        (rc4_data["activities"]["Peak"], EffortLevel.ALTO, 2),
+        (rc4_data["activities"]["Canyon"], EffortLevel.LOW, 3),
+        (rc4_data["activities"]["Museum"], EffortLevel.MEDIUM, 3),
+        (rc4_data["activities"]["Peak"], EffortLevel.HIGH, 2),
     ]
     canyon, museum, peak = report.rows
     assert (canyon.completed, canyon.rating, canyon.satisfaction, canyon.abandonment) == (
@@ -189,9 +312,9 @@ def test_rc4_chart_has_one_point_per_effort_band(db_session, rc4_data):
     report = report_service.rc4_tourist_experience(db_session)
 
     assert [(point.effort, point.label) for point in report.chart] == [
-        (EffortLevel.BAJO, "Bajo"),
-        (EffortLevel.MEDIO, "Medio"),
-        (EffortLevel.ALTO, "Alto"),
+        (EffortLevel.LOW, "Bajo"),
+        (EffortLevel.MEDIUM, "Medio"),
+        (EffortLevel.HIGH, "Alto"),
     ]
     assert (report.chart[0].satisfaction, report.chart[0].abandonment) == (
         pytest.approx(100),
@@ -296,7 +419,6 @@ def test_rc4_sorts_rating_desc_with_nulls_last(db_session, rc4_data):
 
     from app.models.activity import Activity
     from app.models.itinerary_composition import ItineraryComposition
-    from app.models.status import VisitStatus
     from app.models.visit import Visit
 
     ref = db_session.get(Activity, rc4_data["activities"]["Peak"])
@@ -325,8 +447,9 @@ def test_rc4_sorts_rating_desc_with_nulls_last(db_session, rc4_data):
         Visit(
             itinerary_id=rc4_data["itineraries"][0],
             tourist_id=rc4_data["tourists"]["Ada"],
+            assignment_date=rc4_data["assignment_date"],
             activity_id=unrated.id,
-            status=VisitStatus.SKIPPED,
+            status="skipped",
         )
     )
     db_session.commit()
@@ -345,7 +468,6 @@ def test_rc4_sorts_activity_name_case_insensitively(db_session, rc4_data):
 
     from app.models.activity import Activity
     from app.models.itinerary_composition import ItineraryComposition
-    from app.models.status import VisitStatus
     from app.models.visit import Visit
 
     ref = db_session.get(Activity, rc4_data["activities"]["Peak"])
@@ -375,8 +497,9 @@ def test_rc4_sorts_activity_name_case_insensitively(db_session, rc4_data):
             Visit(
                 itinerary_id=rc4_data["itineraries"][0],
                 tourist_id=rc4_data["tourists"]["Ada"],
+                assignment_date=rc4_data["assignment_date"],
                 activity_id=activity.id,
-                status=VisitStatus.DONE,
+                status="done",
                 rating=3,
             )
         )
@@ -393,7 +516,6 @@ def test_rc4_sorts_activity_name_case_insensitively(db_session, rc4_data):
 def test_rc4_sorts_group_options_case_insensitively(db_session, rc4_data, itinerary_owners):
     from app.models.assignment import Assignment
     from app.models.membership import Membership
-    from app.models.status import VisitStatus
     from app.models.travel_group import TravelGroup
     from app.models.visit import Visit
     from app.schemas.user import TouristCreate
@@ -416,15 +538,19 @@ def test_rc4_sorts_group_options_case_insensitively(db_session, rc4_data, itiner
     db_session.add(Membership(tourist_id=tourist.id, travel_group_id=group.id))
     db_session.add(
         Assignment(
-            itinerary_id=rc4_data["itineraries"][0], tourist_id=tourist.id, admin_id=admin_id
+            itinerary_id=rc4_data["itineraries"][0],
+            tourist_id=tourist.id,
+            assignment_date=rc4_data["assignment_date"],
+            admin_id=admin_id,
         )
     )
     db_session.add(
         Visit(
             itinerary_id=rc4_data["itineraries"][0],
             tourist_id=tourist.id,
+            assignment_date=rc4_data["assignment_date"],
             activity_id=rc4_data["activities"]["Canyon"],
-            status=VisitStatus.DONE,
+            status="done",
             rating=4,
         )
     )
