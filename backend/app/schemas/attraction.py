@@ -54,6 +54,23 @@ class AttractionConnection(BaseModel):
     mode: TravelMode
 
 
+class AttractionRoute(BaseModel):
+    """A route over the network with its totals, rounded for display (RF-33)."""
+
+    minutes: int  # 0 when the group is already there
+    cost: float  # USD, two decimals
+    meters: int
+    legs: list[AttractionConnection]  # each leg arrives at the next attraction of the route
+
+
+class AttractionAlternative(BaseModel):
+    """An activity that can replace one that can't take place, and how to get there (RF-33)."""
+
+    activity: ActivityRead
+    quickest: AttractionRoute
+    cheapest: AttractionRoute | None  # None when, going the cheapest way, time runs out
+
+
 class AttractionSummary(AttractionRead):
     """An attraction as the list shows it, with how many activities take place there."""
 

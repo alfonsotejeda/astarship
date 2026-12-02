@@ -8,15 +8,21 @@ from app.models.attraction import Attraction
 from app.models.user.user import User
 from app.schemas.activity import ActivityRead
 from app.schemas.attraction import (
+    AttractionAlternative,
     AttractionConnection,
     AttractionCreate,
     AttractionDetail,
     AttractionRead,
+    AttractionRoute,
     AttractionSummary,
     AttractionUpdate,
 )
 from app.services.activity import select_for_read, visible_to
+from app.services.alternatives import AlternativesService
 from app.services.attraction_network import store as network_store
+from app.services.attraction_network.graph import AttractionNetwork
+from app.services.attraction_network.routing import Route
+from app.services.attraction_network.tariff import Travel
 
 
 def list_attractions(db: Session) -> list[Attraction]:
@@ -53,20 +59,49 @@ def get_detail(db: Session, attraction: Attraction, viewer: User) -> AttractionD
 def connections_of(db: Session, attraction_id: int) -> list[AttractionConnection]:
     """Return the connections of an attraction in the network, quickest first."""
     network = network_store.get_network(db)
-    connections = []
-    for edge in network.edges_from(attraction_id):
-        travel = edge.travel
-        connections.append(
-            AttractionConnection(
-                attraction_id=edge.target,
-                name=network.node(edge.target).name,
-                meters=round(travel.meters),
-                minutes=max(1, round(travel.seconds / 60)),
-                cost=round(travel.cost, 2),
-                mode=travel.mode,
-            )
+    return [
+        _connection(network, edge.target, edge.travel) for edge in network.edges_from(attraction_id)
+    ]
+
+
+def find_alternatives(
+    db: Session, attraction_id: int, activity: Activity, minutes: int
+) -> list[AttractionAlternative]:
+    """Return the alternatives to an activity from an attraction, the soonest reached first."""
+    network = network_store.get_network(db)
+    return [
+        AttractionAlternative(
+            activity=ActivityRead.model_validate(alternative.activity),
+            quickest=_route(network, alternative.quickest),
+            cheapest=alternative.cheapest and _route(network, alternative.cheapest),
         )
-    return connections
+        for alternative in AlternativesService().find(db, attraction_id, activity, minutes)
+    ]
+
+
+def _connection(network: AttractionNetwork, target: int, travel: Travel) -> AttractionConnection:
+    """A travel to the target attraction, rounded for display."""
+    return AttractionConnection(
+        attraction_id=target,
+        name=network.node(target).name,
+        meters=round(travel.meters),
+        minutes=max(1, round(travel.seconds / 60)),
+        cost=round(travel.cost, 2),
+        mode=travel.mode,
+    )
+
+
+def _route(network: AttractionNetwork, route: Route) -> AttractionRoute:
+    """A route with its totals, each leg as the connection to the next stop."""
+    return AttractionRoute(
+        minutes=round(route.seconds / 60),
+        cost=round(route.cost, 2),
+        meters=round(route.meters),
+        legs=[
+            _connection(network, stop, travel)
+            for stop, travel in zip(route.stops[1:], route.legs, strict=True)
+        ],
+    )
 
 
 def create_attraction(db: Session, data: AttractionCreate) -> Attraction:

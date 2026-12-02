@@ -7,11 +7,11 @@ those the group can reach and do within the minutes it has are proposed.
 
 from dataclasses import dataclass
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.activity import Activity
 from app.models.status import ReviewStatus
+from app.services.activity import select_for_read
 from app.services.attraction_network import store as network_store
 from app.services.attraction_network.routing import (
     DijkstraCostStrategy,
@@ -78,10 +78,13 @@ class AlternativesService:
 
 
 def _candidates(db: Session, activity: Activity) -> list[Activity]:
-    """Approved activities of the same category and type, other than the activity itself."""
+    """Approved activities of the same category and type, other than the activity itself.
+
+    They are read with everything ActivityRead shows, so returning them costs no extra queries.
+    """
     return list(
         db.scalars(
-            select(Activity).where(
+            select_for_read().where(
                 Activity.status == ReviewStatus.APPROVED,
                 Activity.category_id == activity.category_id,
                 Activity.activity_type_code == activity.activity_type_code,
