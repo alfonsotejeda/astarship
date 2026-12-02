@@ -128,13 +128,13 @@ class Rc5TypeChartPoint(BaseModel):
 
 
 class Rc5EffortChartPoint(BaseModel):
-    """Activities of a package stacked by effort band."""
+    """Activities of a package stacked by effort band, with the English band keys."""
 
     package_id: int
     package_name: str
-    bajo: int
-    medio: int
-    alto: int
+    low: int
+    medium: int
+    high: int
 
 
 class Rc5Row(BaseModel):
