@@ -1,5 +1,7 @@
 """Itinerary service."""
 
+from datetime import date
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -61,6 +63,23 @@ def update_itinerary(db: Session, itinerary: Itinerary, data: ItineraryUpdate) -
     """Apply partial updates to an existing itinerary."""
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(itinerary, field, value)
+    db.commit()
+    db.refresh(itinerary)
+    return itinerary
+
+
+def submit_itinerary(db: Session, itinerary: Itinerary) -> Itinerary:
+    """Mark a pending itinerary as sent for review (RF-19).
+
+    The itinerary keeps its `pending` status until a guide with CanValidate validates it
+    (#51, RF-21): `submitted_date` is the marker that distinguishes a submitted itinerary
+    from a still private draft.
+    """
+    if itinerary.status is not ItineraryStatus.PENDING:
+        raise ValueError("Only pending itineraries can be submitted")
+    if itinerary.submitted_date is not None:
+        raise ValueError("Itinerary already submitted")
+    itinerary.submitted_date = date.today()
     db.commit()
     db.refresh(itinerary)
     return itinerary
