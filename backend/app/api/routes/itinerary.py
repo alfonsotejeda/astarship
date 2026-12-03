@@ -94,6 +94,22 @@ def list_review_queue(
     )
 
 
+@router.post("/{itinerary_id}/submit", response_model=ItineraryRead)
+def submit_itinerary(
+    itinerary_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ItineraryRead:
+    """Send a pending itinerary to review as its author or a guide authorized on its package."""
+    itinerary = _get_itinerary_or_404(db, itinerary_id)
+    if itinerary.guide_id != user.id:
+        check_guide_authorized(db, user, itinerary.package_id, can_generate=True)
+    try:
+        return itinerary_service.submit_itinerary(db, itinerary)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
 @router.get("/{itinerary_id}", response_model=ItineraryRead)
 def get_itinerary(itinerary_id: int, db: Session = Depends(get_db)) -> ItineraryRead:
     """Get a single itinerary by id."""
