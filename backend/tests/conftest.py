@@ -6,7 +6,7 @@ from datetime import date, time
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -481,6 +481,56 @@ def visit_scenario(
         "assignment_date": assignment_date,
         "activity_ids": [a.id for a in activities[:2]],
         "outside_activity_id": activities[2].id,
+    }
+
+
+@pytest.fixture
+def rating_scenario(db_session: Session, visit_scenario: dict, itinerary_owners) -> dict:
+    """Visits of the visit scenario rated over a two-day trip; the museum is Gil's activity."""
+    museum_id, hike_id = visit_scenario["activity_ids"]
+    museum = db_session.get(Activity, museum_id)
+    museum.guide_id = itinerary_owners["guide_id"]
+    hike = db_session.get(ItineraryComposition, (visit_scenario["itinerary_id"], hike_id))
+    hike.day = 2
+    trip = {
+        "itinerary_id": visit_scenario["itinerary_id"],
+        "assignment_date": visit_scenario["assignment_date"],
+    }
+    db_session.add_all(
+        [
+            Visit(
+                **trip,
+                tourist_id=visit_scenario["tourist_id"],
+                activity_id=museum_id,
+                status="done",
+                rating=5,
+                comment="Great",
+            ),
+            Visit(
+                **trip,
+                tourist_id=visit_scenario["tourist_id"],
+                activity_id=hike_id,
+                status="skipped",
+            ),
+            Visit(
+                **trip,
+                tourist_id=visit_scenario["other_tourist_id"],
+                activity_id=hike_id,
+                status="done",
+                rating=2,
+            ),
+        ]
+    )
+    db_session.commit()
+    hugo = db_session.scalars(
+        select(User).where(User.email == "hugo@example.com")
+    ).one()
+    return {
+        **visit_scenario,
+        "guide_id": itinerary_owners["guide_id"],
+        "other_guide_id": hugo.id,
+        "museum_id": museum_id,
+        "hike_id": hike_id,
     }
 
 
