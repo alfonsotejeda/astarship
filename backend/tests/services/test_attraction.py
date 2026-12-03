@@ -12,6 +12,7 @@ from app.services import activity_type as activity_type_service
 from app.services import attraction as attraction_service
 from app.services import category as category_service
 from app.services import user as user_service
+from app.services.attraction_network import store as network_store
 
 
 def _data(name="Malecón") -> AttractionCreate:
@@ -39,11 +40,13 @@ def refs(db_session):
 
 
 def _add_activity(db_session, refs, attraction, name):
+    fields = {k: v for k, v in refs.items() if k != "guide_id"}
     return activity_service.create_activity(
         db_session,
         ActivityCreate(
-            name=name, effort_level=3, duration=90, attraction_id=attraction.id, **refs
+            name=name, effort_level=3, duration=90, attraction_id=attraction.id, **fields
         ),
+        refs["guide_id"],
     )
 
 
@@ -98,39 +101,70 @@ def test_delete_attraction_with_activities_raises(db_session, refs):
     assert attraction_service.get_attraction(db_session, attraction.id) is not None
 
 
-def test_activities_by_attraction_returns_only_its_activities_ordered_by_name(db_session, refs):
+def test_activities_by_attraction_returns_only_its_activities_ordered_by_name(
+    db_session, refs, admin_viewer
+):
     malecon = attraction_service.create_attraction(db_session, _data("Malecón"))
     capitolio = attraction_service.create_attraction(db_session, _data("Capitolio"))
     _add_activity(db_session, refs, malecon, "Beta")
     _add_activity(db_session, refs, malecon, "Alpha")
     _add_activity(db_session, refs, capitolio, "Visita")
 
-    result = attraction_service.activities_by_attraction(db_session, malecon.id)
+    result = attraction_service.activities_by_attraction(db_session, malecon.id, admin_viewer)
 
     assert [a.name for a in result] == ["Alpha", "Beta"]
 
 
-def test_activities_by_attraction_returns_empty_list_when_it_has_none(db_session):
+def test_activities_by_attraction_returns_empty_list_when_it_has_none(db_session, admin_viewer):
     attraction = attraction_service.create_attraction(db_session, _data())
 
-    assert attraction_service.activities_by_attraction(db_session, attraction.id) == []
+    result = attraction_service.activities_by_attraction(db_session, attraction.id, admin_viewer)
+
+    assert result == []
 
 
-def test_activities_by_attraction_raises_when_attraction_is_missing(db_session):
+def test_activities_by_attraction_raises_when_attraction_is_missing(db_session, admin_viewer):
     with pytest.raises(LookupError, match="Attraction"):
-        attraction_service.activities_by_attraction(db_session, 999)
+        attraction_service.activities_by_attraction(db_session, 999, admin_viewer)
 
 
-def test_activities_count_includes_attractions_without_activities(db_session, refs):
+def test_activities_count_includes_attractions_without_activities(db_session, refs, admin_viewer):
     malecon = attraction_service.create_attraction(db_session, _data("Malecón"))
     capitolio = attraction_service.create_attraction(db_session, _data("Capitolio"))
     _add_activity(db_session, refs, malecon, "Alpha")
     _add_activity(db_session, refs, malecon, "Beta")
 
-    result = attraction_service.activities_count_by_attractions(db_session)
+    result = attraction_service.activities_count_by_attractions(db_session, admin_viewer)
 
     assert [(a.id, count) for a, count in result] == [(malecon.id, 2), (capitolio.id, 0)]
 
 
-def test_activities_count_is_empty_without_attractions(db_session):
-    assert attraction_service.activities_count_by_attractions(db_session) == []
+def test_activities_count_is_empty_without_attractions(db_session, admin_viewer):
+    assert attraction_service.activities_count_by_attractions(db_session, admin_viewer) == []
+
+
+def test_new_attraction_joins_the_network(db_session):
+    network_store.get_network(db_session)
+
+    attraction = attraction_service.create_attraction(db_session, _data())
+
+    assert network_store.get_network(db_session).node(attraction.id) is not None
+
+
+def test_moved_attraction_moves_in_the_network(db_session):
+    attraction = attraction_service.create_attraction(db_session, _data())
+    network_store.get_network(db_session)
+
+    attraction_service.update_attraction(db_session, attraction, AttractionUpdate(latitude=23.2))
+
+    assert network_store.get_network(db_session).node(attraction.id).latitude == 23.2
+
+
+def test_deleted_attraction_leaves_the_network(db_session):
+    attraction = attraction_service.create_attraction(db_session, _data())
+    attraction_id = attraction.id
+    network_store.get_network(db_session)
+
+    attraction_service.delete_attraction(db_session, attraction)
+
+    assert network_store.get_network(db_session).node(attraction_id) is None

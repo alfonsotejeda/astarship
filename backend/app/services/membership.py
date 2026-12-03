@@ -1,5 +1,6 @@
 """Membership service."""
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.membership import Membership
@@ -23,3 +24,13 @@ def delete_membership(db: Session, membership: Membership) -> None:
     """Remove a tourist from a travel group."""
     db.delete(membership)
     db.commit()
+
+
+def list_tourist_ids(db: Session, travel_group_id: int) -> list[int]:
+    """Return the ids of the tourists that belong to a travel group."""
+    stmt = (
+        select(Membership.tourist_id)
+        .where(Membership.travel_group_id == travel_group_id)
+        .order_by(Membership.tourist_id)
+    )
+    return list(db.scalars(stmt))

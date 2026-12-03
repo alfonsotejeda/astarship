@@ -630,7 +630,7 @@ def test_rc5_charts_aggregate_activities_by_package(db_session, rc5_data):
         ("Andes", 2, 1, 1),
     ]
     assert [
-        (point.package_name, point.bajo, point.medio, point.alto) for point in report.effort_chart
+        (point.package_name, point.low, point.medium, point.high) for point in report.effort_chart
     ] == [
         ("Alps", 1, 0, 1),
         ("Andes", 2, 1, 1),

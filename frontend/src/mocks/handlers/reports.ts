@@ -1,6 +1,5 @@
 import { ApiError } from "@/lib/api/client";
 import type { Rc1ChartPoint, Rc1Report, Rc1Row, Rc2ChartPoint, Rc2Report, Rc2Row, Rc2Summary, Rc3ChartPoint, Rc3Report, Rc3Reviewer, Rc3Row, Rc3Summary, Rc4ChartPoint, Rc4Group, Rc4Itinerary, Rc4Report, Rc4Row, Rc4Summary, Rc5EffortChartPoint, Rc5Report, Rc5Row, Rc5Summary, Rc5TypeChartPoint, Rc5TypeValue, Rc6AbandonmentRow, Rc6EffortSummary, Rc6PackagePoint, Rc6Report, Rc6RequesterRow, Rc6ScatterPoint, Rc6Summary, Rc6Trend } from "@/lib/api/reports";
-import { toActivityType } from "@/lib/api/activities";
 import type { EffortLevel } from "@/components/EffortMeter/EffortMeter";
 import type { CriterionKey } from "@/lib/api/itineraries";
 import type { VisitStatus } from "@/lib/api/trips";
@@ -113,17 +112,18 @@ function rc2Report(query: URLSearchParams): Rc2Report {
   const rows = [...uses.entries()]
     .flatMap(([activityId, count]): Rc2Row[] => {
       const record = findActivityRecord(activityId);
-      const type = toActivityType(record?.activity_type_code ?? null);
-      if (!record || !type) return [];
+      if (!record) return [];
 
+      // Keep the catalog code as the API sends it; the tone is a view concern
+      const code = record.activity_type_code;
       return [
         {
           activity_id: record.id,
           activity_name: record.name,
           category_id: record.category_id,
           category_name: categories.find(category => category.id === record.category_id)?.name ?? "",
-          activity_type_code: type,
-          activity_type_name: activityTypes.find(item => item.code === type)?.name ?? "",
+          activity_type_code: code,
+          activity_type_name: activityTypes.find(item => item.code === code)?.name ?? code,
           effort: effortBand(record.effort_level),
           uses: count,
           percentage: totalUses > 0 ? (count / totalUses) * 100 : 0,
@@ -769,8 +769,8 @@ function rc6Report(query: URLSearchParams): Rc6Report {
       effort: effortBand(item.activity.effort_level),
       package_id: item.package.id,
       package_name: item.package.name,
-      guide_id: item.activity.user_id,
-      guide_name: findUser(item.activity.user_id)?.name ?? "",
+      guide_id: item.activity.guide_id,
+      guide_name: findUser(item.activity.guide_id)?.name ?? "",
       visits: item.visits,
       completed: item.completed,
       skipped: item.skipped,

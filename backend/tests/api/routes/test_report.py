@@ -406,7 +406,7 @@ def test_rc5_returns_rows_charts_and_summary(client, rc5_data):
     ]
     assert body["rows"][1]["proportion"] == [33, 33, 34]
     assert body["rows"][1]["balanced"] is True
-    assert [(point["package_name"], point["alto"]) for point in body["effort_chart"]] == [
+    assert [(point["package_name"], point["high"]) for point in body["effort_chart"]] == [
         ("Alps", 1),
         ("Andes", 1),
     ]
@@ -720,3 +720,168 @@ def test_rc6_requires_authentication(anonymous_client):
     response = anonymous_client.get("/api/reports/rc6")
 
     assert response.status_code == 401
+# Front-back contract of issue #306: the four reports answer with exactly these keys,
+# and effort bands are always the English low/medium/high.
+EFFORT_BANDS = {"low", "medium", "high"}
+
+
+def _assert_exact_keys(obj, expected: set[str]) -> None:
+    """Assert a JSON object carries exactly the expected keys, no more, no less."""
+    assert set(obj) == expected
+
+
+def test_rc1_response_contract_has_exact_keys(client, rc5_data):
+    response = client.get("/api/reports/rc1")
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_exact_keys(body, {"rows", "chart"})
+    for row in body["rows"]:
+        _assert_exact_keys(
+            row,
+            {
+                "id",
+                "package_id",
+                "package_name",
+                "guide_id",
+                "creator",
+                "creation_date",
+                "status",
+                "activity_count",
+                "proportion_types",
+                "proportion_categories",
+            },
+        )
+        for param in row["proportion_types"]:
+            _assert_exact_keys(param, {"activity_type_code", "activity_type_name", "value"})
+        for param in row["proportion_categories"]:
+            _assert_exact_keys(param, {"category_id", "category_name", "value"})
+    for point in body["chart"]:
+        _assert_exact_keys(point, {"guide_id", "creator", "status", "count"})
+
+
+def test_rc2_response_contract_has_exact_keys(client, rc2_data):
+    response = client.get("/api/reports/rc2")
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_exact_keys(body, {"rows", "chart", "summary"})
+    for row in body["rows"]:
+        _assert_exact_keys(
+            row,
+            {
+                "activity_id",
+                "activity_name",
+                "category_id",
+                "category_name",
+                "activity_type_code",
+                "activity_type_name",
+                "effort",
+                "uses",
+                "percentage",
+            },
+        )
+        assert row["effort"] in EFFORT_BANDS
+    for point in body["chart"]:
+        _assert_exact_keys(point, {"category_id", "category", "low", "medium", "high"})
+    _assert_exact_keys(
+        body["summary"],
+        {"final_itineraries", "distinct_activities", "total_uses", "high_effort_uses"},
+    )
+
+
+def test_rc4_response_contract_has_exact_keys(client, rc4_data):
+    response = client.get("/api/reports/rc4")
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_exact_keys(body, {"rows", "chart", "summary", "itineraries", "groups"})
+    for row in body["rows"]:
+        _assert_exact_keys(
+            row,
+            {
+                "id",
+                "activity_name",
+                "effort",
+                "visits",
+                "completed",
+                "rating",
+                "satisfaction",
+                "abandonment",
+            },
+        )
+        assert row["effort"] in EFFORT_BANDS
+    for point in body["chart"]:
+        _assert_exact_keys(point, {"effort", "label", "satisfaction", "abandonment"})
+        assert point["effort"] in EFFORT_BANDS
+    _assert_exact_keys(
+        body["summary"],
+        {
+            "visits",
+            "completed",
+            "skipped",
+            "rated",
+            "tourists",
+            "rating",
+            "satisfaction",
+            "abandonment",
+        },
+    )
+    for item in body["itineraries"]:
+        _assert_exact_keys(item, {"id", "package_name"})
+    for group in body["groups"]:
+        _assert_exact_keys(group, {"id", "name"})
+
+
+def test_rc5_response_contract_has_exact_keys(client, rc5_data):
+    response = client.get("/api/reports/rc5")
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_exact_keys(body, {"rows", "type_chart", "effort_chart", "summary"})
+    for row in body["rows"]:
+        _assert_exact_keys(
+            row,
+            {
+                "id",
+                "package_id",
+                "package_name",
+                "creation_date",
+                "status",
+                "assigned",
+                "activity_count",
+                "activity_types",
+                "proportion",
+                "covered_categories",
+                "package_categories",
+                "high_effort",
+                "criteria_met",
+                "criteria_total",
+                "balanced",
+            },
+        )
+        for value in row["activity_types"]:
+            _assert_exact_keys(value, {"activity_type_code", "activity_type_name", "count"})
+    for point in body["type_chart"]:
+        _assert_exact_keys(point, {"package_id", "package_name", "visita", "excursion", "taller"})
+    for point in body["effort_chart"]:
+        _assert_exact_keys(point, {"package_id", "package_name", "low", "medium", "high"})
+    _assert_exact_keys(
+        body["summary"],
+        {"itineraries", "packages", "activities", "balanced", "unbalanced", "high_effort"},
+    )
+
+
+def test_rc5_empty_response_keeps_the_contract_keys(client, rc5_data):
+    response = client.get("/api/reports/rc5", params={"set": "rejected"})
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_exact_keys(body, {"rows", "type_chart", "effort_chart", "summary"})
+    assert body["rows"] == []
+    assert body["type_chart"] == []
+    assert body["effort_chart"] == []
+    _assert_exact_keys(
+        body["summary"],
+        {"itineraries", "packages", "activities", "balanced", "unbalanced", "high_effort"},
+    )
