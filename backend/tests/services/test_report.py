@@ -16,6 +16,7 @@ from app.schemas.report import (
     EffortLevel,
     Rc1SortColumn,
     Rc2SortColumn,
+    Rc3SortColumn,
     Rc4SortColumn,
     Rc5Set,
     Rc5SortColumn,
@@ -734,3 +735,125 @@ def test_rc5_sorts_by_package_case_insensitively(db_session, itinerary_owners):
     report = report_service.rc5_compare_packages(db_session)
 
     assert [row.package_name for row in report.rows] == ["alps", "Zapato"]
+
+
+def test_rc3_returns_guide_validations_and_manager_approvals(db_session, rc3_data):
+    report = report_service.rc3_reviewed_itineraries(db_session)
+
+    first, second, third = rc3_data["itineraries"]
+    assert [
+        (row.itinerary_id, row.package_name, row.reviewer_name, row.review_date, row.result)
+        for row in report.rows
+    ] == [
+        (third, "Alps", "Marta", date(2026, 3, 5), ItineraryStatus.REJECTED),
+        (first, "Andes", "Marta", date(2026, 2, 20), ItineraryStatus.APPROVED),
+        (second, "Andes", "Rosa", date(2026, 2, 10), ItineraryStatus.REJECTED),
+        (first, "Andes", "Rosa", date(2026, 1, 15), ItineraryStatus.VALIDATED),
+    ]
+    assert all(row.guide_name == "Gil" for row in report.rows)
+    assert [row.observations for row in report.rows] == [
+        "Too long",
+        "Looks good",
+        "Fix the pace",
+        None,
+    ]
+    assert report.rows[0].key == f"{third}-{rc3_data['manager_id']}-2026-03-05-rejected"
+
+
+def test_rc3_filters_by_reviewer(db_session, rc3_data):
+    report = report_service.rc3_reviewed_itineraries(
+        db_session, reviewer_id=rc3_data["reviewer_id"]
+    )
+
+    assert [(row.reviewer_name, row.result) for row in report.rows] == [
+        ("Rosa", ItineraryStatus.REJECTED),
+        ("Rosa", ItineraryStatus.VALIDATED),
+    ]
+    assert report.summary.model_dump() == {
+        "validations": 2,
+        "approved": 0,
+        "returned": 1,
+        "itineraries": 2,
+    }
+
+
+def test_rc3_filters_by_review_date_range(db_session, rc3_data):
+    report = report_service.rc3_reviewed_itineraries(
+        db_session, date_from=date(2026, 2, 1), date_to=date(2026, 2, 28)
+    )
+
+    assert [(row.reviewer_name, row.review_date) for row in report.rows] == [
+        ("Marta", date(2026, 2, 20)),
+        ("Rosa", date(2026, 2, 10)),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("sort", "order", "expected"),
+    [
+        (Rc3SortColumn.PACKAGE, SortOrder.ASC, ["Alps", "Andes", "Andes", "Andes"]),
+        (Rc3SortColumn.REVIEWER, SortOrder.ASC, ["Marta", "Marta", "Rosa", "Rosa"]),
+        (
+            Rc3SortColumn.RESULT,
+            SortOrder.ASC,
+            [
+                ItineraryStatus.APPROVED,
+                ItineraryStatus.REJECTED,
+                ItineraryStatus.REJECTED,
+                ItineraryStatus.VALIDATED,
+            ],
+        ),
+    ],
+)
+def test_rc3_sorts_by_the_requested_column(db_session, rc3_data, sort, order, expected):
+    report = report_service.rc3_reviewed_itineraries(db_session, sort=sort, order=order)
+
+    values = [getattr(row, sort.value) for row in report.rows]
+    assert values == expected
+
+
+def test_rc3_chart_counts_reviews_by_month_and_result(db_session, rc3_data):
+    report = report_service.rc3_reviewed_itineraries(db_session)
+
+    assert [
+        (point.month, point.label, point.approved, point.returned, point.validated)
+        for point in report.chart
+    ] == [
+        ("2026-01", "ene 2026", 0, 0, 1),
+        ("2026-02", "feb 2026", 1, 1, 0),
+        ("2026-03", "mar 2026", 0, 1, 0),
+    ]
+
+
+def test_rc3_summarizes_reviews_and_distinct_itineraries(db_session, rc3_data):
+    summary = report_service.rc3_reviewed_itineraries(db_session).summary
+
+    assert summary.model_dump() == {
+        "validations": 4,
+        "approved": 1,
+        "returned": 2,
+        "itineraries": 3,
+    }
+
+
+def test_rc3_returns_reviewer_options(db_session, rc3_data):
+    report = report_service.rc3_reviewed_itineraries(db_session)
+
+    assert [(reviewer.id, reviewer.name) for reviewer in report.reviewers] == [
+        (rc3_data["manager_id"], "Marta"),
+        (rc3_data["reviewer_id"], "Rosa"),
+    ]
+
+
+def test_rc3_is_empty_without_reviews(db_session):
+    report = report_service.rc3_reviewed_itineraries(db_session)
+
+    assert report.rows == []
+    assert report.chart == []
+    assert report.reviewers == []
+    assert report.summary.model_dump() == {
+        "validations": 0,
+        "approved": 0,
+        "returned": 0,
+        "itineraries": 0,
+    }
