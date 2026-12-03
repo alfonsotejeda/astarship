@@ -187,3 +187,10 @@ def test_split_minutes_rounds_the_legs_to_add_up_to_the_rounded_total(seconds, m
 def test_split_minutes_never_drifts_from_the_real_total():
     # 18.3 + 3.3 = 21.7: rounding each leg alone would show 18 + 3 = 21 next to a total of 22
     assert sum(attraction_service.split_minutes([1100, 200])) == 22
+
+
+def test_split_rounded_works_in_any_unit():
+    # 10.4 + 10.3 + 10.5 = 31.2 m → 31: down to 10 each, the one that lost most gets one
+    assert attraction_service.split_rounded([10.4, 10.3, 10.5]) == [10, 10, 11]
+    # $1.006 + $1.002 = $2.008 → 201 cents: down to 100 each, then one to the first
+    assert attraction_service.split_rounded([1.006, 1.002], unit=0.01) == [101, 100]
