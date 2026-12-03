@@ -1,34 +1,35 @@
 """Activity schema."""
 
-from datetime import date
+from datetime import date, datetime
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AliasPath, BaseModel, Field, field_validator
 
-from app.models.status import ReviewStatus
+from app.models.status import ReviewStatus, ValidationResult
 from app.schemas.base import ORMSchema
 
 
 class ActivityCreate(BaseModel):
-    """Fields required to create an activity; it is always born pending."""
+    """Fields required to create an activity; the author is the guide in the token.
+
+    It is always born pending.
+    """
 
     name: str
     effort_level: int
     duration: int = Field(ge=1)
     activity_type_code: str
     category_id: int
-    guide_id: int
     attraction_id: int
 
 
 class ActivityUpdate(BaseModel):
-    """Fields allowed when updating an activity; its status only changes by validation."""
+    """Fields the author may change; neither the author nor the status are edited here."""
 
     name: str | None = None
     effort_level: int | None = None
     duration: int | None = Field(default=None, ge=1)
     activity_type_code: str | None = None
     category_id: int | None = None
-    guide_id: int | None = None
     attraction_id: int | None = None
 
     @field_validator(
@@ -37,7 +38,6 @@ class ActivityUpdate(BaseModel):
         "duration",
         "activity_type_code",
         "category_id",
-        "guide_id",
         "attraction_id",
     )
     @classmethod
@@ -48,8 +48,17 @@ class ActivityUpdate(BaseModel):
         return value
 
 
+class LastValidation(ORMSchema):
+    """The administrator's latest review of an activity, with the reviewer's name."""
+
+    reviewer_name: str = Field(validation_alias=AliasPath("admin", "user", "name"))
+    validation_date: datetime
+    result: ValidationResult
+    observations: str | None
+
+
 class ActivityRead(ORMSchema):
-    """Activity fields returned by the API."""
+    """Activity fields returned by the API, with the names the screens show next to the ids."""
 
     id: int
     name: str
@@ -61,3 +70,7 @@ class ActivityRead(ORMSchema):
     category_id: int
     guide_id: int
     attraction_id: int
+    attraction_name: str = Field(validation_alias=AliasPath("attraction", "name"))
+    author_name: str = Field(validation_alias=AliasPath("guide", "user", "name"))
+    uses: int = 0  # times in approved itineraries, still to be counted (RC-2, #56)
+    last_validation: LastValidation | None = None

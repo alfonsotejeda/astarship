@@ -40,6 +40,7 @@ from app.services import itinerary as itinerary_service
 from app.services import itinerary_composition as composition_service
 from app.services import package as package_service
 from app.services import user as user_service
+from app.services.attraction_network import store as network_store
 
 
 def pytest_configure() -> None:
@@ -52,6 +53,12 @@ def _set_sqlite_pragma(dbapi_connection, connection_record):
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
+
+
+@pytest.fixture(autouse=True)
+def _no_cached_network() -> None:
+    """The attraction network outlives requests in memory; every test starts without one."""
+    network_store.invalidate()
 
 
 @pytest.fixture
@@ -74,6 +81,12 @@ def db_session() -> Generator[Session, None, None]:
 def _test_admin() -> User:
     """Admin that is never stored, so it doesn't show up in the data of a test."""
     return User(id=0, name="Root", email="root@example.com", password_hash="", admin=Admin(id=0))
+
+
+@pytest.fixture
+def admin_viewer() -> User:
+    """User who sees every activity (RNF-10), for service calls that need someone watching."""
+    return _test_admin()
 
 
 @pytest.fixture
@@ -131,7 +144,7 @@ def itinerary_owners(db_session: Session) -> dict[str, int]:
 
 
 @pytest.fixture
-def approve_activity(client: TestClient):
+def approve_activity(client: TestClient, as_user):
     """Return a function that approves an activity through the validation endpoint."""
     reviewer: dict[str, int] = {}
 
@@ -146,10 +159,10 @@ def approve_activity(client: TestClient):
                     "password": "x",
                 },
             ).json()["id"]
-        response = client.post(
-            f"/api/activities/{activity_id}/validations",
-            json={"admin_id": reviewer["id"], "result": "approved"},
-        )
+        with as_user(reviewer["id"]):
+            response = client.post(
+                f"/api/activities/{activity_id}/validations", json={"result": "approved"}
+            )
         assert response.status_code == 201
 
     return approve

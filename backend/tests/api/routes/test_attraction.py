@@ -70,7 +70,67 @@ def test_get_attraction_returns_it(client):
     response = client.get(f"/api/attractions/{created['id']}")
 
     assert response.status_code == 200
-    assert response.json() == created
+    assert response.json() == {
+        **created,
+        "activity_count": 0,
+        "activities": [],
+        "connections": [],
+    }
+
+
+def test_list_attractions_counts_their_activities(client, insert_activity):
+    activity = insert_activity()
+    insert_activity("Climbing")
+    client.post("/api/attractions", json=PAYLOAD)
+
+    counts = {a["id"]: a["activity_count"] for a in client.get("/api/attractions").json()}
+
+    assert counts[activity.attraction_id] == 2
+    assert 0 in counts.values()
+
+
+def test_get_attraction_includes_its_activities(client, insert_activity):
+    activity = insert_activity()
+
+    body = client.get(f"/api/attractions/{activity.attraction_id}").json()
+
+    assert body["activity_count"] == 1
+    assert [a["id"] for a in body["activities"]] == [activity.id]
+    assert body["activities"][0]["name"] == "Hiking"
+
+
+def test_get_attraction_hides_the_activities_the_user_cannot_see(
+    client, as_user, guide_id, insert_activity
+):
+    activity = insert_activity()  # pending, and written by another guide
+
+    with as_user(guide_id):
+        body = client.get(f"/api/attractions/{activity.attraction_id}").json()
+
+    assert body["activity_count"] == 0
+    assert body["activities"] == []
+
+
+def test_get_attraction_includes_its_connections_quickest_first(client):
+    plaza = client.post("/api/attractions", json={**PAYLOAD, "latitude": 23.1400}).json()
+    near = client.post("/api/attractions", json={**PAYLOAD, "latitude": 23.1445}).json()  # 500 m
+    far = client.post("/api/attractions", json={**PAYLOAD, "latitude": 23.1760}).json()  # 4 km
+
+    response = client.get(f"/api/attractions/{plaza['id']}")
+
+    walk, taxi = response.json()["connections"]
+    assert walk == {
+        "attraction_id": near["id"],
+        "name": "Malecón",
+        "meters": 500,
+        "minutes": 8,
+        "cost": 0,
+        "mode": "walk",
+    }
+    assert taxi["attraction_id"] == far["id"]
+    assert taxi["mode"] == "taxi"
+    assert taxi["minutes"] == 18  # 6 min waiting + 4 km at 20 km/h
+    assert taxi["cost"] == round(taxi["cost"], 2)
 
 
 def test_get_attraction_returns_404_when_missing(client):
