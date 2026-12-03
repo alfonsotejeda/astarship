@@ -329,6 +329,7 @@ def test_alternatives_have_the_quickest_and_the_cheapest_route(client, hand_exam
     }
     cheapest = alternative["cheapest"]
     assert (cheapest["minutes"], cheapest["cost"]) == (22, 0)
+    assert sum(leg["minutes"] for leg in cheapest["legs"]) == 22  # 18.3 + 3.3, no gap
     assert [(leg["attraction_id"], leg["mode"]) for leg in cheapest["legs"]] == [
         (c, "walk"),
         (b, "walk"),
