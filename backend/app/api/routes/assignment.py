@@ -5,7 +5,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps.auth import get_current_user, require_admin
+from app.api.deps.auth import get_current_user, require_admin, require_tourist
 from app.api.deps.rules import forbid_acting_for_others
 from app.db.session import get_db
 from app.models.assignment import Assignment
@@ -18,10 +18,13 @@ from app.schemas.assignment import (
     AssignmentRead,
     AssignmentUpdate,
 )
+from app.schemas.today import TodayStopRead
+from app.schemas.trip import TripAssignmentDetail, TripRatingUpdate, TripVisitUpdate
 from app.services import assignment as assignment_service
 from app.services import itinerary as itinerary_service
 from app.services import membership as membership_service
 from app.services import travel_group as travel_group_service
+from app.services import trip as trip_service
 from app.services import user as user_service
 
 router = APIRouter(tags=["assignments"])
@@ -147,6 +150,53 @@ def update_assignment(
     forbid_acting_for_others(user, tourist_id)
     assignment = _get_assignment_or_404(db, itinerary_id, tourist_id, assignment_date)
     return assignment_service.update_assignment(db, assignment, data)
+
+
+@router.put(
+    "/assignments/{itinerary_id}/{user_id}/visits/{activity_id}",
+    response_model=TodayStopRead,
+)
+def record_trip_visit(
+    itinerary_id: int,
+    user_id: int,
+    activity_id: int,
+    data: TripVisitUpdate,
+    user: User = Depends(require_tourist),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Create, update or remove the tourist's visit to one activity (RF-25)."""
+    forbid_acting_for_others(user, user_id)
+    try:
+        return trip_service.record_visit(db, user_id, itinerary_id, activity_id, data)
+    except LookupError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(error)
+        ) from error
+
+
+@router.patch(
+    "/assignments/{itinerary_id}/{user_id}",
+    response_model=TripAssignmentDetail,
+)
+def rate_trip(
+    itinerary_id: int,
+    user_id: int,
+    data: TripRatingUpdate,
+    user: User = Depends(require_tourist),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Rate a finished trip (RF-26)."""
+    forbid_acting_for_others(user, user_id)
+    try:
+        return trip_service.rate_trip(db, user_id, itinerary_id, data)
+    except LookupError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(error)
+        ) from error
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(error)
+        ) from error
 
 
 @router.delete(
