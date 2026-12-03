@@ -347,15 +347,52 @@ Siguen la convención actual de la API (recursos en inglés y en plural, como `/
 | Bookings | `POST /packages/{id}/bookings` (el admin con `{tourist_id}`; el turista con `{requested_start_date, preferred_itinerary_id}`) · `PATCH /packages/{id}/bookings/{tourist_id}` `{status: cancelled}` (turista) o `{status: rejected, rejection_reason}` (admin) · `DELETE /packages/{id}/bookings/{tourist_id}` (admin) · `GET /me/bookings` · `GET /bookings?status=pending` (admin). Asignar el itinerario (`POST /itineraries/{id}/assignments`) pasa la reserva a `assigned` | P-19, P-20, CatalogPage, P-13 |
 | Itineraries | `GET /itineraries?package&creator&status` · `GET /itineraries/{id}` (días, parámetros, criterios) · `POST /itineraries/generate` (vista previa) · `POST /itineraries` · `POST /itineraries/{id}/submit` | P-03–P-05, P-08, P-10 |
 | Validations | `POST /itineraries/{id}/validations` `{result, observations}` · `GET /itineraries/{id}/validations` | P-09 |
-| Assignments | `POST /itineraries/{id}/assignments` `{user_ids}` (409 si hay asignación doble) · `GET /me/assignments` · `PATCH /assignments/{itinerary_id}/{user_id}` `{rating, comment}` | P-13, P-14, P-20 |
+| Assignments | `POST /itineraries/{id}/assignments` `{user_ids}` (409 si hay asignación doble) · ✅ `GET /me/assignments` · ✅ `GET /me/assignments/{itinerary_id}` · ✅ `PATCH /assignments/{itinerary_id}/{user_id}` `{rating, comment}` · ✅ `GET /me/assignments/{itinerary_id}/support-guides` | P-13, P-14, P-20 |
 | Today | `GET /me/today` (cacheado en Redis, RNF-01) | P-12 |
-| Visits | `PUT /assignments/{itinerary_id}/{user_id}/visits/{activity_id}` `{status, rating, comment}` | P-12, P-14 |
+| Visits | ✅ `PUT /assignments/{itinerary_id}/{user_id}/visits/{activity_id}` `{status, rating}` | P-12, P-14 |
 | Modification requests | `POST /modification-requests` · `GET /modification-requests?mine&status` · `PATCH /modification-requests/{id}` `{status, result, new_itinerary_id}` | P-06, P-15 |
 | Ratings | `GET /ratings?guide=me&package&effort` · `GET /me/ratings` (agrupadas por paquete) | P-07, P-16 |
 | Reports | ✅ `GET /reports/rc1?package_id&date_from&date_to&sort&order` · ✅ `GET /reports/rc2?package_id&date_from&date_to&sort&order` · ✅ `GET /reports/rc4?itinerary_id&group_id&sort&order` · ✅ `GET /reports/rc5?set&date_from&date_to&sort&order` · `GET /reports/rc3` · `GET /reports/rc6` con los filtros de cada uno | P-22–P-27 |
 
 El PDF se genera en el cliente con los datos ya cargados, así sale exactamente lo que se
 ve, en el orden elegido.
+
+### Contrato de viajes del turista (front-back, issue #313)
+
+`frontend/src/lib/api/trips.ts` y `requests.ts` consumen estas rutas para «Hoy», «Mis
+itinerarios», el detalle del viaje, «Valorar» y las solicitudes de modificación. Todas
+exigen rol `tourist` y solo operan sobre las asignaciones del usuario autenticado (RNF-10);
+otro turista recibe `404` y un usuario que no es turista, `403`.
+
+- `GET /me/assignments` → `Assignment[]`
+  - `itinerary_id`, `package_name`, `guide_name`, `start_date`, `end_date`, `days`,
+    `activity_count`, `effort { low, medium, high }`, `rating`.
+  - `status` se deriva de `assignment_date` y la duración del itinerario:
+    `assigned` antes de empezar, `in_progress` mientras dura y `finished` al terminar.
+  - `days` es el mayor día planificado y `activity_count` el número de paradas; el esfuerzo
+    usa las mismas bandas que los reportes (nivel 1 = `low`, 2 = `medium`, 3 o más = `high`).
+- `GET /me/assignments/{itinerary_id}` → `AssignmentDetail`
+  - Añade `comment` y `trip_days: TripDay[]`, con la misma forma que `/me/today`:
+    cada día tiene `day`, `date` y `stops`, y cada parada incluye la actividad, su
+    `visit_status` (`done`, `skipped` o `null`), `rating` y `travel` (hoy `null`).
+  - Si el mismo itinerario se asignó varias veces, se devuelve la asignación activa; si no
+    hay, la próxima y, en su defecto, la más reciente.
+- `PUT /assignments/{itinerary_id}/{user_id}/visits/{activity_id}` `{status, rating}`
+  - `done` o `skipped` crean o actualizan la visita; `status: null` la borra y deja la
+    parada pendiente. Una visita `done` puede guardarse sin valoración: el turista la marca
+    al realizarla y la valora después.
+  - En `skipped` la valoración se guarda como `null`. La actividad debe pertenecer al
+    itinerario (`404` si no).
+  - Devuelve la parada actualizada (`TripStop`), lista para refrescar la caché optimista.
+- `PATCH /assignments/{itinerary_id}/{user_id}` `{rating, comment}`
+  - Persiste la valoración del viaje en la propia asignación (no hay tabla nueva) y devuelve
+    el `AssignmentDetail` actualizado.
+  - Solo se permite cuando el viaje está `finished`; antes devuelve `409`. `rating` va de 1
+    a 5 y un comentario vacío se guarda como `null`.
+- `GET /me/assignments/{itinerary_id}/support-guides` → `SupportGuide[]`
+  - Devuelve `{ id, name, specialty }` de los guías con autorización en el paquete del
+    itinerario, excluyendo al guía asignado (RF-30). `RequestsPage` usa esta lista para
+    elegir un guía de apoyo.
 
 ### Contrato canónico de los reportes (front-back, issue #306)
 

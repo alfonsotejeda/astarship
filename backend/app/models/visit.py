@@ -40,9 +40,6 @@ class Visit(Base):
         ),
         CheckConstraint("status IN ('done', 'skipped')", name="check_visit_status"),
         CheckConstraint("rating BETWEEN 1 AND 5", name="check_visit_rating"),
-        CheckConstraint(
-            "status <> 'done' OR rating IS NOT NULL", name="check_visit_rating_required_if_done"
-        ),
     )
 
     assignment: Mapped["Assignment"] = relationship(

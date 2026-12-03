@@ -54,6 +54,48 @@ def test_defaults_to_assigned_today(db_session, itinerary_owners):
     assert assignment.assignment_date == date.today()
 
 
+def test_rating_and_comment_default_to_null(db_session, itinerary_owners):
+    itinerary, tourist, admin = _add_participants(db_session, itinerary_owners)
+    assignment = Assignment(itinerary_id=itinerary.id, tourist_id=tourist.id, admin_id=admin.id)
+    db_session.add(assignment)
+    db_session.flush()
+
+    assert assignment.rating is None
+    assert assignment.comment is None
+
+
+def test_stores_the_trip_rating_and_comment(db_session, itinerary_owners):
+    itinerary, tourist, admin = _add_participants(db_session, itinerary_owners)
+    assignment = Assignment(
+        itinerary_id=itinerary.id,
+        tourist_id=tourist.id,
+        admin_id=admin.id,
+        rating=4,
+        comment="Great trip",
+    )
+    db_session.add(assignment)
+    db_session.flush()
+
+    assert assignment.rating == 4
+    assert assignment.comment == "Great trip"
+
+
+@pytest.mark.parametrize("rating", [-1, 0, 6])
+def test_rating_out_of_range_is_rejected(db_session, itinerary_owners, rating):
+    itinerary, tourist, admin = _add_participants(db_session, itinerary_owners)
+    db_session.add(
+        Assignment(
+            itinerary_id=itinerary.id,
+            tourist_id=tourist.id,
+            admin_id=admin.id,
+            rating=rating,
+        )
+    )
+
+    with pytest.raises(IntegrityError):
+        db_session.flush()
+
+
 def test_unknown_status_is_rejected(db_session, itinerary_owners):
     itinerary, tourist, admin = _add_participants(db_session, itinerary_owners)
     db_session.add(

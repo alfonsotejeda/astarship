@@ -31,9 +31,11 @@ def test_create_accepts_a_skipped_visit_without_rating():
     assert visit.comment is None
 
 
-def test_create_rejects_a_done_visit_without_rating():
-    with pytest.raises(ValidationError):
-        VisitCreated(**KEYS, status="done")
+def test_create_accepts_a_done_visit_without_rating():
+    visit = VisitCreated(**KEYS, status="done")
+
+    assert visit.status == "done"
+    assert visit.rating is None
 
 
 @pytest.mark.parametrize("status", ["pending", "cancelled", ""])
