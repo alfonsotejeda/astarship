@@ -535,7 +535,7 @@ def rc4_tourist_experience(
 
 _RC5_TYPE_CODES = ("visita", "excursion", "taller")
 _RC5_TYPE_ORDER = {code: index for index, code in enumerate(_RC5_TYPE_CODES)}
-_RC5_BANDS = ("bajo", "medio", "alto")
+_RC5_BANDS = ("low", "medium", "high")
 _RC5_CRITERIA = 4
 _RC5_LATE_HOUR = 17
 
@@ -672,8 +672,7 @@ def rc5_compare_packages(
         type_counts = Counter(code for code, *_ in activities)
         category_counts = Counter(category_id for _, category_id, _, _ in activities)
         bands = Counter(
-            "bajo" if effort <= 1 else "medio" if effort == 2 else "alto"
-            for _, _, effort, _ in activities
+            _effort_level(effort).value for _, _, effort, _ in activities
         )
         effort_bands[itinerary.id] = bands
         package_categories = coverage[itinerary.package_id]
@@ -711,7 +710,7 @@ def rc5_compare_packages(
                 proportion=_rc5_percentages(type_counts),
                 covered_categories=len(package_categories.intersection(category_counts)),
                 package_categories=len(package_categories),
-                high_effort=bands["alto"],
+                high_effort=bands["high"],
                 criteria_met=criteria_met,
                 criteria_total=_RC5_CRITERIA,
                 balanced=criteria_met == _RC5_CRITERIA,
