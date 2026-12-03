@@ -1,9 +1,9 @@
 """Visit schema."""
 
 from datetime import date
-from typing import Literal, Self
+from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.base import ORMSchema
 
@@ -20,13 +20,6 @@ class VisitCreated(BaseModel):
     status: VisitStatus
     comment: str | None = Field(default=None, max_length=255)
     rating: int | None = Field(default=None, ge=1, le=5)
-
-    @model_validator(mode="after")
-    def rating_required_id_done(self) -> Self:
-        """Require a rating when the visit status is done."""
-        if self.status == "done" and self.rating is None:
-            raise ValueError("A done visit needs a rating.")
-        return self
 
 
 class VisitUpdate(BaseModel):
