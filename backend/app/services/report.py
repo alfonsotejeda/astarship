@@ -1,22 +1,26 @@
 """Report service: the RC queries behind the reports screens."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, time
 from math import sqrt
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, and_, case, distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.models.activity import Activity
 from app.models.activity_type import ActivityType
+from app.models.assignment import Assignment
 from app.models.category import Category
+from app.models.coverage import Coverage
 from app.models.itinerary import Itinerary
+from app.models.itinerary_composition import ItineraryComposition
 from app.models.membership import Membership
 from app.models.modification_request import ModificationRequest
 from app.models.package import Package
 from app.models.proportion_category import ProportionCategory
 from app.models.proportion_type import ProportionType
+from app.models.status import ItineraryStatus
 from app.models.travel_group import TravelGroup
 from app.models.user.user import User
 from app.models.visit import Visit
@@ -28,11 +32,33 @@ from app.schemas.report import (
     Rc1Row,
     Rc1SortColumn,
     Rc1TypeParam,
+    Rc2ChartPoint,
+    Rc2Report,
+    Rc2Row,
+    Rc2SortColumn,
+    Rc2Summary,
+    Rc4ChartPoint,
+    Rc4Group,
+    Rc4Itinerary,
+    Rc4Report,
+    Rc4Row,
+    Rc4SortColumn,
+    Rc4Summary,
+    Rc5EffortChartPoint,
+    Rc5Report,
+    Rc5Row,
+    Rc5Set,
+    Rc5SortColumn,
+    Rc5Summary,
+    Rc5TypeChartPoint,
+    Rc5TypeValue,
     Rc6AbandonmentRow,
+    Rc6AbandonmentSortColumn,
     Rc6EffortSummary,
     Rc6PackagePoint,
     Rc6Report,
     Rc6RequesterRow,
+    Rc6RequesterSortColumn,
     Rc6ScatterPoint,
     Rc6Summary,
     Rc6Trend,
@@ -168,9 +194,595 @@ def rc1_generated_itineraries(
     return Rc1Report(rows=rows, chart=chart)
 
 
-_RC6_BANDS = (EffortLevel.BAJO, EffortLevel.MEDIO, EffortLevel.ALTO)
-_RC6_VALUES = {EffortLevel.BAJO: 1, EffortLevel.MEDIO: 2, EffortLevel.ALTO: 3}
-_RC6_LABELS = {EffortLevel.BAJO: "Bajo", EffortLevel.MEDIO: "Medio", EffortLevel.ALTO: "Alto"}
+def _effort_level(level: int) -> EffortLevel:
+    """Map an activity's numeric effort level to the band shown in the report."""
+    if level <= 1:
+        return EffortLevel.LOW
+    if level == 2:
+        return EffortLevel.MEDIUM
+    return EffortLevel.HIGH
+
+
+def _rc2_sort_column(sort: Rc2SortColumn):
+    """Return the expression the RC-2 rows are sorted by."""
+    uses = func.count(ItineraryComposition.itinerary_id)
+    effort_band = case(
+        (Activity.effort_level <= 1, 1),
+        (Activity.effort_level == 2, 2),
+        else_=3,
+    )
+    columns = {
+        Rc2SortColumn.ACTIVITY_ID: Activity.id,
+        Rc2SortColumn.ACTIVITY_NAME: Activity.name,
+        Rc2SortColumn.CATEGORY_ID: Category.id,
+        Rc2SortColumn.CATEGORY: Category.name,
+        Rc2SortColumn.ACTIVITY_TYPE_CODE: ActivityType.code,
+        Rc2SortColumn.ACTIVITY_TYPE: ActivityType.name,
+        Rc2SortColumn.EFFORT: effort_band,
+        Rc2SortColumn.USES: uses,
+        # Both are the same order: every row divides its uses by the same total.
+        Rc2SortColumn.PERCENTAGE: uses,
+    }
+    return columns[sort]
+
+
+def _rc2_filter(
+    statement: Select,
+    package_id: int | None,
+    date_from: date | None,
+    date_to: date | None,
+) -> Select:
+    """Restrict an RC-2 query to final itineraries of a package and a creation date range."""
+    statement = statement.where(Itinerary.status == ItineraryStatus.APPROVED)
+    if package_id is not None:
+        statement = statement.where(Itinerary.package_id == package_id)
+    if date_from is not None:
+        statement = statement.where(Itinerary.creation_date >= date_from)
+    if date_to is not None:
+        statement = statement.where(Itinerary.creation_date <= date_to)
+    return statement
+
+
+def rc2_most_used_activities(
+    db: Session,
+    package_id: int | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    sort: Rc2SortColumn = Rc2SortColumn.USES,
+    order: SortOrder = SortOrder.DESC,
+) -> Rc2Report:
+    """RC-2: activities used in final itineraries, grouped by effort and category."""
+    column = _rc2_sort_column(sort)
+    uses_statement = _rc2_filter(
+        select(
+            Activity.id,
+            Activity.name,
+            Category.id,
+            Category.name,
+            ActivityType.code,
+            ActivityType.name,
+            Activity.effort_level,
+            func.count(ItineraryComposition.itinerary_id).label("uses"),
+        )
+        .join(Activity, Activity.id == ItineraryComposition.activity_id)
+        .join(Category, Category.id == Activity.category_id)
+        .join(ActivityType, ActivityType.code == Activity.activity_type_code)
+        .join(Itinerary, Itinerary.id == ItineraryComposition.itinerary_id)
+        .group_by(
+            Activity.id,
+            Activity.name,
+            Category.id,
+            Category.name,
+            ActivityType.code,
+            ActivityType.name,
+            Activity.effort_level,
+        ),
+        package_id,
+        date_from,
+        date_to,
+    ).order_by(
+        column.asc() if order is SortOrder.ASC else column.desc(),
+        Activity.id,
+    )
+    results = db.execute(uses_statement).all()
+
+    total_uses = sum(uses for *_, uses in results)
+    rows = [
+        Rc2Row(
+            activity_id=activity_id,
+            activity_name=activity_name,
+            category_id=category_id,
+            category_name=category_name,
+            activity_type_code=type_code,
+            activity_type_name=type_name,
+            effort=_effort_level(effort_level),
+            uses=uses,
+            percentage=(uses / total_uses * 100) if total_uses else 0.0,
+        )
+        for (
+            activity_id,
+            activity_name,
+            category_id,
+            category_name,
+            type_code,
+            type_name,
+            effort_level,
+            uses,
+        ) in results
+    ]
+
+    chart_by_category: dict[int, Rc2ChartPoint] = {}
+    for row in rows:
+        point = chart_by_category.get(row.category_id)
+        if point is None:
+            point = Rc2ChartPoint(
+                category_id=row.category_id,
+                category=row.category_name,
+                low=0,
+                medium=0,
+                high=0,
+            )
+            chart_by_category[row.category_id] = point
+        setattr(point, row.effort.value, getattr(point, row.effort.value) + row.uses)
+    chart = sorted(
+        chart_by_category.values(),
+        key=lambda point: (-(point.low + point.medium + point.high), point.category),
+    )
+
+    finals_statement = _rc2_filter(select(func.count(Itinerary.id)), package_id, date_from, date_to)
+    summary = Rc2Summary(
+        final_itineraries=db.scalar(finals_statement) or 0,
+        distinct_activities=len(rows),
+        total_uses=total_uses,
+        high_effort_uses=sum(row.uses for row in rows if row.effort is EffortLevel.HIGH),
+    )
+    return Rc2Report(rows=rows, chart=chart, summary=summary)
+
+
+_EFFORT_LABELS = {
+    EffortLevel.LOW: "Bajo",
+    EffortLevel.MEDIUM: "Medio",
+    EffortLevel.HIGH: "Alto",
+}
+
+
+def _effort_band():
+    """Return the sortable numeric band of an activity's effort level."""
+    return case(
+        (Activity.effort_level <= 1, 1),
+        (Activity.effort_level == 2, 2),
+        else_=3,
+    )
+
+
+def _rc4_filter(
+    statement: Select,
+    itinerary_id: int | None,
+    group_id: int | None,
+) -> Select:
+    """Restrict an RC-4 query to an itinerary and to visitors of a travel group."""
+    statement = statement.join(
+        Assignment,
+        and_(
+            Assignment.itinerary_id == Visit.itinerary_id,
+            Assignment.tourist_id == Visit.tourist_id,
+            Assignment.assignment_date == Visit.assignment_date,
+        ),
+    )
+    if itinerary_id is not None:
+        statement = statement.where(Visit.itinerary_id == itinerary_id)
+    if group_id is not None:
+        statement = statement.join(Membership, Membership.tourist_id == Visit.tourist_id).where(
+            Membership.travel_group_id == group_id
+        )
+    return statement
+
+
+def _rc4_group_options_statement() -> Select:
+    """Build the group options with GROUP BY so PostgreSQL accepts the case-insensitive ORDER BY."""
+    return (
+        select(TravelGroup.id, TravelGroup.name)
+        .join(Membership, Membership.travel_group_id == TravelGroup.id)
+        .join(Visit, Visit.tourist_id == Membership.tourist_id)
+        .group_by(TravelGroup.id, TravelGroup.name)
+        .order_by(func.lower(TravelGroup.name), TravelGroup.id)
+    )
+
+
+def rc4_tourist_experience(
+    db: Session,
+    itinerary_id: int | None = None,
+    group_id: int | None = None,
+    sort: Rc4SortColumn = Rc4SortColumn.EFFORT,
+    order: SortOrder = SortOrder.ASC,
+) -> Rc4Report:
+    """RC-4: tourist experience of an itinerary's activities, by effort level."""
+    done = Visit.status == "done"
+    visits = func.count(Visit.activity_id)
+    completed = func.count(case((done, 1), else_=None))
+    skipped = func.count(case((Visit.status == "skipped", 1), else_=None))
+    rated = func.count(case((done, Visit.rating), else_=None))
+    rating_sum = func.coalesce(func.sum(case((done, Visit.rating), else_=0)), 0)
+    satisfied = func.count(case((and_(done, Visit.rating >= 4), 1), else_=None))
+    effort_band = _effort_band()
+
+    rating_expr = case((rated > 0, rating_sum * 1.0 / rated), else_=None)
+    satisfaction_expr = case((visits > 0, satisfied * 100.0 / visits), else_=0.0)
+    abandonment_expr = case((visits > 0, skipped * 100.0 / visits), else_=0.0)
+    sort_columns = {
+        Rc4SortColumn.ACTIVITY_ID: Activity.id,
+        Rc4SortColumn.ACTIVITY_NAME: func.lower(Activity.name),
+        Rc4SortColumn.EFFORT: effort_band,
+        Rc4SortColumn.VISITS: visits,
+        Rc4SortColumn.COMPLETED: completed,
+        Rc4SortColumn.RATING: rating_expr,
+        Rc4SortColumn.SATISFACTION: satisfaction_expr,
+        Rc4SortColumn.ABANDONMENT: abandonment_expr,
+    }
+    column = sort_columns[sort]
+    primary = column.asc() if order is SortOrder.ASC else column.desc()
+
+    rows_statement = _rc4_filter(
+        select(
+            Activity.id,
+            Activity.name,
+            Activity.effort_level,
+            visits,
+            completed,
+            skipped,
+            rated,
+            rating_sum,
+            satisfied,
+        )
+        .join(Activity, Activity.id == Visit.activity_id)
+        .group_by(Activity.id, Activity.name, Activity.effort_level),
+        itinerary_id,
+        group_id,
+    ).order_by(
+        primary.nullslast(),
+        visits.desc(),
+        effort_band.asc(),
+        func.lower(Activity.name).asc(),
+        Activity.id.asc(),
+    )
+    entries = []
+    for (
+        activity_id,
+        activity_name,
+        effort_level,
+        visit_count,
+        completed_count,
+        skipped_count,
+        rated_count,
+        rating_total,
+        satisfied_count,
+    ) in db.execute(rows_statement):
+        entries.append(
+            {
+                "row": Rc4Row(
+                    id=activity_id,
+                    activity_name=activity_name,
+                    effort=_effort_level(effort_level),
+                    visits=visit_count,
+                    completed=completed_count,
+                    rating=(rating_total / rated_count) if rated_count else None,
+                    satisfaction=(satisfied_count / visit_count * 100) if visit_count else 0.0,
+                    abandonment=(skipped_count / visit_count * 100) if visit_count else 0.0,
+                ),
+                "effort": _effort_level(effort_level),
+                "visits": visit_count,
+                "skipped": skipped_count,
+                "satisfied": satisfied_count,
+                "rated": rated_count,
+                "rating_sum": rating_total,
+            }
+        )
+    rows = [entry["row"] for entry in entries]
+
+    chart = []
+    for effort in (EffortLevel.LOW, EffortLevel.MEDIUM, EffortLevel.HIGH):
+        band = [entry for entry in entries if entry["effort"] is effort]
+        band_visits = sum(entry["visits"] for entry in band)
+        chart.append(
+            Rc4ChartPoint(
+                effort=effort,
+                label=_EFFORT_LABELS[effort],
+                satisfaction=(
+                    sum(entry["satisfied"] for entry in band) / band_visits * 100
+                    if band_visits
+                    else 0.0
+                ),
+                abandonment=(
+                    sum(entry["skipped"] for entry in band) / band_visits * 100
+                    if band_visits
+                    else 0.0
+                ),
+            )
+        )
+
+    tourists_statement = _rc4_filter(
+        select(func.count(distinct(Visit.tourist_id))), itinerary_id, group_id
+    )
+    total_visits = sum(entry["visits"] for entry in entries)
+    total_rated = sum(entry["rated"] for entry in entries)
+    summary = Rc4Summary(
+        visits=total_visits,
+        completed=sum(row.completed for row in rows),
+        skipped=sum(entry["skipped"] for entry in entries),
+        rated=total_rated,
+        tourists=db.scalar(tourists_statement) or 0,
+        rating=(
+            sum(entry["rating_sum"] for entry in entries) / total_rated if total_rated else None
+        ),
+        satisfaction=(
+            sum(entry["satisfied"] for entry in entries) / total_visits * 100
+            if total_visits
+            else 0.0
+        ),
+        abandonment=(
+            sum(entry["skipped"] for entry in entries) / total_visits * 100 if total_visits else 0.0
+        ),
+    )
+
+    itineraries_statement = (
+        select(Itinerary.id, Package.name)
+        .join(Package, Package.id == Itinerary.package_id)
+        .join(Visit, Visit.itinerary_id == Itinerary.id)
+        .distinct()
+        .order_by(Itinerary.id.desc())
+    )
+    itineraries = [
+        Rc4Itinerary(id=itinerary_id, package_name=package_name)
+        for itinerary_id, package_name in db.execute(itineraries_statement)
+    ]
+    groups_statement = _rc4_group_options_statement()
+    groups = [Rc4Group(id=group_id, name=name) for group_id, name in db.execute(groups_statement)]
+    return Rc4Report(
+        rows=rows,
+        chart=chart,
+        summary=summary,
+        itineraries=itineraries,
+        groups=groups,
+    )
+
+
+_RC5_TYPE_CODES = ("visita", "excursion", "taller")
+_RC5_TYPE_ORDER = {code: index for index, code in enumerate(_RC5_TYPE_CODES)}
+_RC5_BANDS = ("bajo", "medio", "alto")
+_RC5_CRITERIA = 4
+_RC5_LATE_HOUR = 17
+
+
+def _rc5_quota(value: int, activity_count: int) -> int:
+    """Return the activities a requested share stands for, as the generator does."""
+    return (value * activity_count + 50) // 100
+
+
+def _rc5_percentages(counts: Counter[str]) -> list[int]:
+    """Return the three type shares adding up to 100."""
+    total = sum(counts[code] for code in _RC5_TYPE_CODES)
+    if total == 0:
+        return [0, 0, 0]
+    visita = int(counts["visita"] * 100 / total + 0.5)
+    excursion = int(counts["excursion"] * 100 / total + 0.5)
+    taller = 100 - visita - excursion
+    if taller < 0:
+        excursion += taller
+        taller = 0
+    return [visita, excursion, taller]
+
+
+def _rc5_sort_key(sort: Rc5SortColumn, row: Rc5Row):
+    """Return the comparable value of a row for the requested sort column."""
+    if sort is Rc5SortColumn.PACKAGE:
+        return row.package_name.casefold()
+    if sort is Rc5SortColumn.STATUS:
+        return row.status.value
+    if sort is Rc5SortColumn.PROPORTION:
+        return tuple(row.proportion)
+    if sort is Rc5SortColumn.COVERAGE:
+        return row.covered_categories / row.package_categories if row.package_categories else 0
+    if sort is Rc5SortColumn.ASSIGNED:
+        return int(row.assigned)
+    if sort is Rc5SortColumn.BALANCED:
+        return int(row.balanced)
+    return getattr(row, sort.value)
+
+
+def rc5_compare_packages(
+    db: Session,
+    itinerary_set: Rc5Set = Rc5Set.ALL,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    sort: Rc5SortColumn = Rc5SortColumn.PACKAGE,
+    order: SortOrder = SortOrder.ASC,
+) -> Rc5Report:
+    """RC-5: compare itineraries of different packages against their parametrization."""
+    statement = select(Itinerary, Package.name).join(Package, Package.id == Itinerary.package_id)
+    if itinerary_set is Rc5Set.ASSIGNED:
+        statement = statement.join(Assignment, Assignment.itinerary_id == Itinerary.id).distinct()
+    elif itinerary_set is not Rc5Set.ALL:
+        statement = statement.where(Itinerary.status == ItineraryStatus(itinerary_set.value))
+    if date_from is not None:
+        statement = statement.where(Itinerary.creation_date >= date_from)
+    if date_to is not None:
+        statement = statement.where(Itinerary.creation_date <= date_to)
+    selected = list(db.execute(statement.order_by(Package.name, Itinerary.id)))
+
+    empty = Rc5Report(
+        rows=[],
+        type_chart=[],
+        effort_chart=[],
+        summary=Rc5Summary(
+            itineraries=0, packages=0, activities=0, balanced=0, unbalanced=0, high_effort=0
+        ),
+    )
+    if not selected:
+        return empty
+
+    itinerary_ids = [itinerary.id for itinerary, _ in selected]
+    package_ids = {itinerary.package_id for itinerary, _ in selected}
+    package_names = {itinerary.package_id: name for itinerary, name in selected}
+
+    stops = defaultdict(list)
+    for itinerary_id, code, category_id, effort, start in db.execute(
+        select(
+            ItineraryComposition.itinerary_id,
+            Activity.activity_type_code,
+            Activity.category_id,
+            Activity.effort_level,
+            ItineraryComposition.start_time,
+        )
+        .join(Activity, Activity.id == ItineraryComposition.activity_id)
+        .where(ItineraryComposition.itinerary_id.in_(itinerary_ids))
+    ):
+        stops[itinerary_id].append((code, category_id, effort, start))
+
+    assigned = {
+        itinerary_id
+        for (itinerary_id,) in db.execute(
+            select(Assignment.itinerary_id)
+            .where(Assignment.itinerary_id.in_(itinerary_ids))
+            .distinct()
+        )
+    }
+    type_params = defaultdict(dict)
+    for itinerary_id, code, value in db.execute(
+        select(
+            ProportionType.itinerary_id,
+            ProportionType.activity_type_code,
+            ProportionType.value,
+        ).where(ProportionType.itinerary_id.in_(itinerary_ids))
+    ):
+        type_params[itinerary_id][code] = value
+    category_params = defaultdict(dict)
+    for itinerary_id, category_id, value in db.execute(
+        select(
+            ProportionCategory.itinerary_id,
+            ProportionCategory.category_id,
+            ProportionCategory.value,
+        ).where(ProportionCategory.itinerary_id.in_(itinerary_ids))
+    ):
+        category_params[itinerary_id][category_id] = value
+
+    coverage = defaultdict(set)
+    for package_id, category_id in db.execute(
+        select(Coverage.package_id, Coverage.category_id).where(
+            Coverage.package_id.in_(package_ids)
+        )
+    ):
+        coverage[package_id].add(category_id)
+
+    activity_types = sorted(
+        db.execute(select(ActivityType.code, ActivityType.name)),
+        key=lambda item: (_RC5_TYPE_ORDER.get(item[0], len(_RC5_TYPE_ORDER)), item[0]),
+    )
+
+    rows = []
+    effort_bands = {}
+    for itinerary, package_name in selected:
+        activities = stops[itinerary.id]
+        type_counts = Counter(code for code, *_ in activities)
+        category_counts = Counter(category_id for _, category_id, _, _ in activities)
+        bands = Counter(
+            "bajo" if effort <= 1 else "medio" if effort == 2 else "alto"
+            for _, _, effort, _ in activities
+        )
+        effort_bands[itinerary.id] = bands
+        package_categories = coverage[itinerary.package_id]
+        requested = itinerary.activity_count
+        count_ok = len(activities) == requested
+        type_ok = all(
+            type_counts[code] == _rc5_quota(value, requested)
+            for code, value in type_params[itinerary.id].items()
+        )
+        category_ok = all(
+            category_counts[category_id] >= max(_rc5_quota(value, requested), 1 if value else 0)
+            for category_id, value in category_params[itinerary.id].items()
+        )
+        late_ok = not any(
+            effort >= 3 and start >= time(_RC5_LATE_HOUR, 0) for _, _, effort, start in activities
+        )
+        criteria_met = sum((count_ok, type_ok, category_ok, late_ok))
+        rows.append(
+            Rc5Row(
+                id=itinerary.id,
+                package_id=itinerary.package_id,
+                package_name=package_name,
+                creation_date=itinerary.creation_date,
+                status=itinerary.status,
+                assigned=itinerary.id in assigned,
+                activity_count=len(activities),
+                activity_types=[
+                    Rc5TypeValue(
+                        activity_type_code=code,
+                        activity_type_name=name,
+                        count=type_counts[code],
+                    )
+                    for code, name in activity_types
+                ],
+                proportion=_rc5_percentages(type_counts),
+                covered_categories=len(package_categories.intersection(category_counts)),
+                package_categories=len(package_categories),
+                high_effort=bands["alto"],
+                criteria_met=criteria_met,
+                criteria_total=_RC5_CRITERIA,
+                balanced=criteria_met == _RC5_CRITERIA,
+            )
+        )
+
+    # Package and id stay ascending tiebreakers whatever direction was requested.
+    rows.sort(key=lambda row: (row.package_name.casefold(), row.id))
+    rows.sort(key=lambda row: _rc5_sort_key(sort, row), reverse=order is SortOrder.DESC)
+
+    type_totals = defaultdict(lambda: {code: 0 for code in _RC5_TYPE_CODES})
+    effort_totals = defaultdict(lambda: {band: 0 for band in _RC5_BANDS})
+    for row in rows:
+        counts = {value.activity_type_code: value.count for value in row.activity_types}
+        for code in _RC5_TYPE_CODES:
+            type_totals[row.package_id][code] += counts.get(code, 0)
+        for band in _RC5_BANDS:
+            effort_totals[row.package_id][band] += effort_bands[row.id][band]
+
+    def by_package_name(package_id: int):
+        return (package_names[package_id].casefold(), package_id)
+
+    type_chart = sorted(
+        (
+            Rc5TypeChartPoint(
+                package_id=package_id, package_name=package_names[package_id], **counts
+            )
+            for package_id, counts in type_totals.items()
+        ),
+        key=lambda point: by_package_name(point.package_id),
+    )
+    effort_chart = sorted(
+        (
+            Rc5EffortChartPoint(
+                package_id=package_id, package_name=package_names[package_id], **counts
+            )
+            for package_id, counts in effort_totals.items()
+        ),
+        key=lambda point: by_package_name(point.package_id),
+    )
+    summary = Rc5Summary(
+        itineraries=len(rows),
+        packages=len(package_names),
+        activities=sum(row.activity_count for row in rows),
+        balanced=sum(row.balanced for row in rows),
+        unbalanced=sum(not row.balanced for row in rows),
+        high_effort=sum(row.high_effort for row in rows),
+    )
+    return Rc5Report(rows=rows, type_chart=type_chart, effort_chart=effort_chart, summary=summary)
+
+
+_RC6_BANDS = (EffortLevel.LOW, EffortLevel.MEDIUM, EffortLevel.HIGH)
+_RC6_VALUES = {EffortLevel.LOW: 1, EffortLevel.MEDIUM: 2, EffortLevel.HIGH: 3}
+_RC6_LABELS = {
+    EffortLevel.LOW: "Bajo",
+    EffortLevel.MEDIUM: "Medio",
+    EffortLevel.HIGH: "Alto",
+}
 _RC6_DONE = "done"
 _RC6_TOP_ABANDONMENT = 10
 
@@ -178,10 +790,10 @@ _RC6_TOP_ABANDONMENT = 10
 def _rc6_band(level: int) -> EffortLevel:
     """Turn the activity's numeric effort level into a report band."""
     if level <= 1:
-        return EffortLevel.BAJO
+        return EffortLevel.LOW
     if level == 2:
-        return EffortLevel.MEDIO
-    return EffortLevel.ALTO
+        return EffortLevel.MEDIUM
+    return EffortLevel.HIGH
 
 
 @dataclass
@@ -366,11 +978,96 @@ def _rc6_trend(points: list[Rc6ScatterPoint]) -> Rc6Trend | None:
     )
 
 
+def _rc6_abandonment_sort_key(sort: Rc6AbandonmentSortColumn, row: Rc6AbandonmentRow):
+    """Return the comparable value of an abandonment row for the requested sort."""
+    if sort is Rc6AbandonmentSortColumn.ACTIVITY_NAME:
+        return (row.activity_name.casefold(), row.activity_id, row.package_id)
+    if sort is Rc6AbandonmentSortColumn.GUIDE:
+        return (
+            row.guide_name.casefold(),
+            row.guide_id,
+            row.activity_name.casefold(),
+            row.activity_id,
+            row.package_id,
+        )
+    if sort is Rc6AbandonmentSortColumn.PACKAGE:
+        return (
+            row.package_name.casefold(),
+            row.package_id,
+            row.activity_name.casefold(),
+            row.activity_id,
+        )
+    if sort is Rc6AbandonmentSortColumn.EFFORT:
+        return (_RC6_VALUES[row.effort], row.activity_name.casefold(), row.activity_id)
+    if sort is Rc6AbandonmentSortColumn.VISITS:
+        return (row.visits, row.activity_name.casefold(), row.activity_id, row.package_id)
+    if sort is Rc6AbandonmentSortColumn.SKIPPED:
+        return (row.skipped, row.activity_name.casefold(), row.activity_id, row.package_id)
+    return (row.abandonment, row.activity_name.casefold(), row.activity_id, row.package_id)
+
+
+def _rc6_requester_sort_key(sort: Rc6RequesterSortColumn, row: Rc6RequesterRow):
+    """Return the comparable value of a requester row for the requested sort."""
+    if sort is Rc6RequesterSortColumn.TOURIST:
+        return (
+            row.tourist_name.casefold(),
+            row.tourist_id,
+            row.group_name.casefold(),
+            row.group_id,
+            row.package_name.casefold(),
+            row.package_id,
+        )
+    if sort is Rc6RequesterSortColumn.GROUP:
+        return (
+            row.group_name.casefold(),
+            row.group_id,
+            row.tourist_name.casefold(),
+            row.tourist_id,
+            row.package_name.casefold(),
+            row.package_id,
+        )
+    if sort is Rc6RequesterSortColumn.PACKAGE:
+        return (
+            row.package_name.casefold(),
+            row.package_id,
+            row.tourist_name.casefold(),
+            row.tourist_id,
+            row.group_name.casefold(),
+            row.group_id,
+        )
+    if sort is Rc6RequesterSortColumn.REQUESTS:
+        return (row.requests, row.tourist_name.casefold(), row.tourist_id, row.group_id)
+    if sort is Rc6RequesterSortColumn.RATING:
+        return (
+            row.rating if row.rating is not None else -1,
+            row.tourist_name.casefold(),
+            row.tourist_id,
+            row.group_id,
+        )
+    if sort is Rc6RequesterSortColumn.GROUP_RATING:
+        return (
+            row.group_rating if row.group_rating is not None else -1,
+            row.tourist_name.casefold(),
+            row.tourist_id,
+            row.group_id,
+        )
+    return (
+        row.difference if row.difference is not None else -99,
+        row.tourist_name.casefold(),
+        row.tourist_id,
+        row.group_id,
+    )
+
+
 def rc6_effort_and_rating(
     db: Session,
     package_id: int | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    abandonment_sort: Rc6AbandonmentSortColumn = Rc6AbandonmentSortColumn.ABANDONMENT,
+    abandonment_order: SortOrder = SortOrder.DESC,
+    requesters_sort: Rc6RequesterSortColumn = Rc6RequesterSortColumn.TOURIST,
+    requesters_order: SortOrder = SortOrder.ASC,
 ) -> Rc6Report:
     """RC-6: correlate effort with ratings, rank abandonment and compare requesters."""
     visits, activities = _rc6_visit_rows(db, package_id, date_from, date_to)
@@ -461,6 +1158,8 @@ def rc6_effort_and_rating(
         )
         for (activity_id, package_id), counts in by_activity.items()
     ]
+    # The top ten is always the ten highest abandonment rates; the requested sort only
+    # changes the display order of those ten rows.
     abandonment.sort(
         key=lambda row: (
             -row.abandonment,
@@ -471,6 +1170,10 @@ def rc6_effort_and_rating(
         )
     )
     abandonment = abandonment[:_RC6_TOP_ABANDONMENT]
+    abandonment.sort(
+        key=lambda row: _rc6_abandonment_sort_key(abandonment_sort, row),
+        reverse=abandonment_order is SortOrder.DESC,
+    )
 
     # A requester is compared with each of their groups, in the package of the request.
     # Travel groups are N:M with tourists and have no package of their own: the package
@@ -487,19 +1190,24 @@ def rc6_effort_and_rating(
 
     groups_by_tourist: dict[int, list[int]] = defaultdict(list)
     members_by_group: dict[int, set[int]] = defaultdict(set)
-    for group_id, tourist_id in db.execute(
-        select(Membership.travel_group_id, Membership.tourist_id)
-    ):
-        groups_by_tourist[tourist_id].append(group_id)
-        members_by_group[group_id].add(tourist_id)
-    group_names = {
-        group_id: name for group_id, name in db.execute(select(TravelGroup.id, TravelGroup.name))
-    }
+    group_names: dict[int, str] = {}
+    if request_counts:
+        for group_id, tourist_id in db.execute(
+            select(Membership.travel_group_id, Membership.tourist_id)
+        ):
+            groups_by_tourist[tourist_id].append(group_id)
+            members_by_group[group_id].add(tourist_id)
+        group_names = {
+            group_id: name
+            for group_id, name in db.execute(select(TravelGroup.id, TravelGroup.name))
+        }
 
     requesters = []
     for (tourist_id, request_package_id), count in request_counts.items():
         tourist_name, package_name = request_names[(tourist_id, request_package_id)]
         own = by_tourist_package.get((tourist_id, request_package_id), _Rc6Totals())
+        # A requester without a travel group has no comparison row, but still counts in
+        # the summary; the table only shows requesters that can be compared with a group.
         for group_id in sorted(groups_by_tourist.get(tourist_id, [])):
             group = _Rc6Totals()
             for member_id in members_by_group[group_id]:
@@ -530,12 +1238,8 @@ def rc6_effort_and_rating(
                 )
             )
     requesters.sort(
-        key=lambda row: (
-            row.tourist_name.casefold(),
-            row.tourist_id,
-            row.group_name.casefold(),
-            row.package_name.casefold(),
-        )
+        key=lambda row: _rc6_requester_sort_key(requesters_sort, row),
+        reverse=requesters_order is SortOrder.DESC,
     )
 
     summary = Rc6Summary(
@@ -550,7 +1254,7 @@ def rc6_effort_and_rating(
         rated=totals.rated,
         rating=totals.rating,
         abandonment=totals.abandonment,
-        requesters=len({row.tourist_id for row in requesters}),
+        requesters=len({tourist_id for tourist_id, _ in request_counts}),
         requests=len(requests),
     )
     return Rc6Report(

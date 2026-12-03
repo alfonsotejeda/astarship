@@ -155,6 +155,332 @@ def test_rc1_requires_authentication(anonymous_client):
     assert response.status_code == 401
 
 
+def test_rc2_returns_rows_chart_and_summary(client, rc2_data):
+    response = client.get("/api/reports/rc2")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["rows"] == [
+        {
+            "activity_id": rc2_data["peak_id"],
+            "activity_name": "Peak",
+            "category_id": rc2_data["hiking_category_id"],
+            "category_name": "Hiking routes",
+            "activity_type_code": "hike",
+            "activity_type_name": "Hike",
+            "effort": "high",
+            "uses": 3,
+            "percentage": pytest.approx(3 / 7 * 100),
+        },
+        {
+            "activity_id": rc2_data["forest_id"],
+            "activity_name": "Forest",
+            "category_id": rc2_data["hiking_category_id"],
+            "category_name": "Hiking routes",
+            "activity_type_code": "hike",
+            "activity_type_name": "Hike",
+            "effort": "medium",
+            "uses": 2,
+            "percentage": pytest.approx(2 / 7 * 100),
+        },
+        {
+            "activity_id": rc2_data["river_id"],
+            "activity_name": "River",
+            "category_id": rc2_data["water_category_id"],
+            "category_name": "Water",
+            "activity_type_code": "boat",
+            "activity_type_name": "Boat",
+            "effort": "low",
+            "uses": 2,
+            "percentage": pytest.approx(2 / 7 * 100),
+        },
+    ]
+    assert body["chart"] == [
+        {
+            "category_id": rc2_data["hiking_category_id"],
+            "category": "Hiking routes",
+            "low": 0,
+            "medium": 2,
+            "high": 3,
+        },
+        {
+            "category_id": rc2_data["water_category_id"],
+            "category": "Water",
+            "low": 2,
+            "medium": 0,
+            "high": 0,
+        },
+    ]
+    assert body["summary"] == {
+        "final_itineraries": 4,
+        "distinct_activities": 3,
+        "total_uses": 7,
+        "high_effort_uses": 3,
+    }
+
+
+def test_rc2_applies_package_and_date_filters(client, rc2_data):
+    other_package = client.get("/api/reports/rc2", params={"package_id": rc2_data["alps_id"]})
+    out_of_range = client.get("/api/reports/rc2", params={"date_from": "2026-04-01"})
+    in_range = client.get(
+        "/api/reports/rc2",
+        params={
+            "package_id": rc2_data["andes_id"],
+            "date_from": "2026-02-01",
+            "date_to": "2026-02-28",
+        },
+    )
+
+    assert [row["activity_name"] for row in other_package.json()["rows"]] == ["River"]
+    assert other_package.json()["summary"]["final_itineraries"] == 1
+    assert out_of_range.json() == {
+        "rows": [],
+        "chart": [],
+        "summary": {
+            "final_itineraries": 0,
+            "distinct_activities": 0,
+            "total_uses": 0,
+            "high_effort_uses": 0,
+        },
+    }
+    assert [row["activity_name"] for row in in_range.json()["rows"]] == ["Peak", "River"]
+    assert in_range.json()["summary"]["final_itineraries"] == 1
+
+
+def test_rc2_accepts_sort_column_and_order(client, rc2_data):
+    response = client.get("/api/reports/rc2", params={"sort": "effort", "order": "asc"})
+
+    assert [row["activity_name"] for row in response.json()["rows"]] == [
+        "River",
+        "Forest",
+        "Peak",
+    ]
+
+
+def test_rc2_rejects_unknown_sort_column(client):
+    response = client.get("/api/reports/rc2", params={"sort": "password"})
+
+    assert response.status_code == 422
+
+
+def test_rc2_rejects_inverted_date_range(client):
+    response = client.get(
+        "/api/reports/rc2", params={"date_from": "2026-02-01", "date_to": "2026-01-01"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_rc2_is_available_to_the_operations_manager(client, as_user, rc2_data):
+    manager_id = _create_user(client, "operations_manager", "rc2-manager@example.com")
+
+    with as_user(manager_id):
+        response = client.get("/api/reports/rc2")
+
+    assert response.status_code == 200
+    assert len(response.json()["rows"]) == 3
+
+
+def test_rc2_is_forbidden_to_tourists(client, as_user, rc2_data):
+    tourist_id = _create_user(client, "tourist", "rc2-tourist@example.com", age=30)
+
+    with as_user(tourist_id):
+        response = client.get("/api/reports/rc2")
+
+    assert response.status_code == 403
+
+
+def test_rc2_shows_a_guide_every_package(client, as_user, itinerary_owners, rc2_data):
+    with as_user(itinerary_owners["guide_id"]):
+        response = client.get("/api/reports/rc2")
+
+    assert response.status_code == 200
+    # The guide is only authorized for Andes, but the report counts the Alps itinerary too.
+    assert response.json()["summary"]["final_itineraries"] == 4
+
+
+def test_rc2_requires_authentication(anonymous_client):
+    response = anonymous_client.get("/api/reports/rc2")
+
+    assert response.status_code == 401
+
+
+def test_rc4_returns_rows_chart_summary_and_filter_options(client, rc4_data):
+    response = client.get("/api/reports/rc4")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [(row["id"], row["effort"], row["visits"]) for row in body["rows"]] == [
+        (rc4_data["activities"]["Canyon"], "low", 3),
+        (rc4_data["activities"]["Museum"], "medium", 3),
+        (rc4_data["activities"]["Peak"], "high", 2),
+    ]
+    assert [(point["effort"], point["label"]) for point in body["chart"]] == [
+        ("low", "Bajo"),
+        ("medium", "Medio"),
+        ("high", "Alto"),
+    ]
+    assert body["summary"] == {
+        "visits": 8,
+        "completed": 5,
+        "skipped": 3,
+        "rated": 5,
+        "tourists": 3,
+        "rating": 19 / 5,
+        "satisfaction": 3 / 8 * 100,
+        "abandonment": 3 / 8 * 100,
+    }
+    assert [item["id"] for item in body["itineraries"]] == rc4_data["itineraries"][::-1]
+    assert [item["name"] for item in body["groups"]] == ["Alpha", "Beta"]
+
+
+def test_rc4_applies_itinerary_and_group_filters(client, rc4_data):
+    first = client.get(
+        "/api/reports/rc4", params={"itinerary_id": rc4_data["itineraries"][0]}
+    ).json()
+    beta = client.get("/api/reports/rc4", params={"group_id": rc4_data["groups"]["beta"]}).json()
+    both = client.get(
+        "/api/reports/rc4",
+        params={
+            "itinerary_id": rc4_data["itineraries"][0],
+            "group_id": rc4_data["groups"]["beta"],
+        },
+    ).json()
+
+    assert [row["visits"] for row in first["rows"]] == [2, 2, 2]
+    assert [row["visits"] for row in beta["rows"]] == [1, 1]
+    assert both["rows"] == []
+
+
+def test_rc4_accepts_sort_column_and_order(client, rc4_data):
+    response = client.get("/api/reports/rc4", params={"sort": "abandonment", "order": "desc"})
+
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()["rows"]] == [
+        rc4_data["activities"]["Museum"],
+        rc4_data["activities"]["Peak"],
+        rc4_data["activities"]["Canyon"],
+    ]
+
+
+def test_rc4_rejects_unknown_sort_column(client):
+    response = client.get("/api/reports/rc4", params={"sort": "password"})
+
+    assert response.status_code == 422
+
+
+def test_rc4_is_available_to_the_operations_manager(client, as_user, rc4_data):
+    manager_id = _create_user(client, "operations_manager", "ops@example.com")
+
+    with as_user(manager_id):
+        response = client.get("/api/reports/rc4")
+
+    assert response.status_code == 200
+    assert len(response.json()["rows"]) == 3
+
+
+def test_rc4_is_forbidden_to_tourists(client, as_user, rc4_data):
+    tourist_id = _create_user(client, "tourist", "tourist@example.com", age=30)
+
+    with as_user(tourist_id):
+        response = client.get("/api/reports/rc4")
+
+    assert response.status_code == 403
+
+
+def test_rc4_requires_authentication(anonymous_client):
+    response = anonymous_client.get("/api/reports/rc4")
+
+    assert response.status_code == 401
+
+
+def test_rc5_returns_rows_charts_and_summary(client, rc5_data):
+    response = client.get("/api/reports/rc5")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [row["id"] for row in body["rows"]] == [
+        rc5_data["itineraries"]["second"],
+        rc5_data["itineraries"]["first"],
+        rc5_data["itineraries"]["third"],
+    ]
+    assert body["rows"][1]["proportion"] == [33, 33, 34]
+    assert body["rows"][1]["balanced"] is True
+    assert [(point["package_name"], point["alto"]) for point in body["effort_chart"]] == [
+        ("Alps", 1),
+        ("Andes", 1),
+    ]
+    assert body["summary"] == {
+        "itineraries": 3,
+        "packages": 2,
+        "activities": 6,
+        "balanced": 1,
+        "unbalanced": 2,
+        "high_effort": 2,
+    }
+
+
+def test_rc5_applies_set_and_date_filters(client, rc5_data):
+    assigned = client.get("/api/reports/rc5", params={"set": "assigned"}).json()
+    status = client.get("/api/reports/rc5", params={"set": "approved"}).json()
+    dates = client.get(
+        "/api/reports/rc5", params={"date_from": "2026-02-01", "date_to": "2026-02-28"}
+    ).json()
+
+    assert [row["id"] for row in assigned["rows"]] == [rc5_data["itineraries"]["third"]]
+    assert [row["id"] for row in status["rows"]] == [rc5_data["itineraries"]["first"]]
+    assert [row["id"] for row in dates["rows"]] == [rc5_data["itineraries"]["second"]]
+
+
+def test_rc5_accepts_sort_column_and_order(client, rc5_data):
+    response = client.get("/api/reports/rc5", params={"sort": "criteria_met", "order": "desc"})
+
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()["rows"]] == [
+        rc5_data["itineraries"]["first"],
+        rc5_data["itineraries"]["third"],
+        rc5_data["itineraries"]["second"],
+    ]
+
+
+def test_rc5_rejects_unknown_set_and_sort_column(client):
+    assert client.get("/api/reports/rc5", params={"set": "everything"}).status_code == 422
+    assert client.get("/api/reports/rc5", params={"sort": "password"}).status_code == 422
+
+
+def test_rc5_rejects_inverted_date_range(client):
+    response = client.get(
+        "/api/reports/rc5", params={"date_from": "2026-03-01", "date_to": "2026-02-01"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_rc5_is_available_to_the_operations_manager(client, as_user, rc5_data):
+    manager_id = _create_user(client, "operations_manager", "ops@example.com")
+
+    with as_user(manager_id):
+        response = client.get("/api/reports/rc5")
+
+    assert response.status_code == 200
+    assert len(response.json()["rows"]) == 3
+
+
+def test_rc5_is_forbidden_to_tourists(client, as_user, rc5_data):
+    tourist_id = _create_user(client, "tourist", "tourist@example.com", age=30)
+
+    with as_user(tourist_id):
+        response = client.get("/api/reports/rc5")
+
+    assert response.status_code == 403
+
+
+def test_rc5_requires_authentication(anonymous_client):
+    response = anonymous_client.get("/api/reports/rc5")
+
+    assert response.status_code == 401
+
+
 @pytest.fixture
 def rc6_api_data(db_session, itinerary_owners, insert_activity):
     """One itinerary with three tourists, one visit each and one modification request."""
@@ -236,6 +562,7 @@ def rc6_api_data(db_session, itinerary_owners, insert_activity):
         "itinerary_id": itinerary.id,
         "tourist_id": tourists[0].id,
         "activity_id": activity.id,
+        "group_id": group.id,
         "assignment_date": assignment_date,
     }
 
@@ -246,15 +573,15 @@ def test_rc6_returns_charts_tables_and_trend(client, rc6_api_data):
     assert response.status_code == 200
     body = response.json()
     assert len(body["scatter"]) == 1
-    assert body["scatter"][0]["effort"] == "alto"
+    assert body["scatter"][0]["effort"] == "high"
     assert body["scatter"][0]["rating"] == 3.0
     assert body["package_chart"] == [
         {
             "package_id": rc6_api_data["package_id"],
             "package_name": "Andes",
-            "bajo": None,
-            "medio": None,
-            "alto": 3.0,
+            "low": None,
+            "medium": None,
+            "high": 3.0,
         }
     ]
     assert body["effort_summary"][2]["visits"] == 3
@@ -263,7 +590,7 @@ def test_rc6_returns_charts_tables_and_trend(client, rc6_api_data):
             "id": f"{rc6_api_data['activity_id']}-{rc6_api_data['package_id']}",
             "activity_id": rc6_api_data["activity_id"],
             "activity_name": "Museum",
-            "effort": "alto",
+            "effort": "high",
             "package_id": rc6_api_data["package_id"],
             "package_name": "Andes",
             "guide_id": body["abandonment"][0]["guide_id"],
@@ -277,10 +604,13 @@ def test_rc6_returns_charts_tables_and_trend(client, rc6_api_data):
     ]
     assert body["requesters"] == [
         {
-            "id": f"{rc6_api_data['tourist_id']}-1-{rc6_api_data['package_id']}",
+            "id": (
+                f"{rc6_api_data['tourist_id']}-{rc6_api_data['group_id']}-"
+                f"{rc6_api_data['package_id']}"
+            ),
             "tourist_id": rc6_api_data["tourist_id"],
             "tourist_name": "Ada",
-            "group_id": 1,
+            "group_id": rc6_api_data["group_id"],
             "group_name": "API Group",
             "package_id": rc6_api_data["package_id"],
             "package_name": "Andes",
@@ -339,6 +669,24 @@ def test_rc6_applies_package_and_date_filters(client, rc6_api_data):
     assert out_of_range.json()["summary"]["requests"] == 0
     assert in_range.json()["summary"]["visits"] == 3
     assert in_range.json()["summary"]["requests"] == 1
+
+
+def test_rc6_accepts_sort_columns_and_rejects_unknown(client, rc6_api_data):
+    sorted_abandonment = client.get(
+        "/api/reports/rc6",
+        params={"abandonment_sort": "activity_name", "abandonment_order": "asc"},
+    )
+    sorted_requesters = client.get(
+        "/api/reports/rc6",
+        params={"requesters_sort": "difference", "requesters_order": "desc"},
+    )
+
+    assert sorted_abandonment.status_code == 200
+    assert sorted_requesters.status_code == 200
+    assert sorted_abandonment.json()["abandonment"][0]["activity_name"] == "Museum"
+    assert sorted_requesters.json()["requesters"][0]["tourist_name"] == "Ada"
+    assert client.get("/api/reports/rc6", params={"abandonment_sort": "nope"}).status_code == 422
+    assert client.get("/api/reports/rc6", params={"requesters_sort": "nope"}).status_code == 422
 
 
 def test_rc6_rejects_inverted_date_range(client):
