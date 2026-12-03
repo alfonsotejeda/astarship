@@ -21,6 +21,7 @@ node_modules/
 dist/
 dist-ssr/
 .vite/
+coverage/
 
 # --- Editores ---
 # Con slash y sin "**/" delante, estos patrones solo anclan a la raiz del
