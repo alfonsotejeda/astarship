@@ -3,24 +3,38 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api.deps.auth import require_tourist
+from app.api.deps.auth import get_current_user, require_tourist
+from app.api.routes.booking import _to_read
 from app.db.session import get_db
 from app.models.user.user import User
+from app.schemas.booking import BookingRead
 from app.schemas.rating import TripRatings
 from app.schemas.today import TodayRead
+from app.services import booking as booking_service
 from app.services import rating as rating_service
 from app.services import today as today_service
 
-router = APIRouter(tags=["me"])
+router = APIRouter(prefix="/me", tags=["me"])
 
 
-@router.get("/me/today", response_model=TodayRead | None)
+@router.get("/today", response_model=TodayRead | None)
 def read_today(user: User = Depends(require_tourist), db: Session = Depends(get_db)):
     """Return the authenticated tourist's itinerary for the current date."""
     return today_service.get_today(db, user.id)
 
 
-@router.get("/me/ratings", response_model=list[TripRatings])
+@router.get("/ratings", response_model=list[TripRatings])
 def read_my_ratings(user: User = Depends(require_tourist), db: Session = Depends(get_db)):
     """Return the authenticated tourist's ratings grouped by each trip received (RF-28)."""
     return rating_service.list_tourist_ratings(db, user.id)
+
+
+@router.get("/bookings", response_model=list[BookingRead])
+def list_my_bookings(
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> list[BookingRead]:
+    """Return the authenticated user's own bookings, most recent first."""
+    bookings = booking_service.list_bookings(
+        db, tourist_id=current_user.id, descending=True
+    )
+    return [_to_read(b) for b in bookings]

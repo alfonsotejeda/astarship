@@ -12,16 +12,14 @@ from app.models.assignment import Assignment
 from app.models.status import ItineraryStatus
 from app.models.user.user import User
 from app.schemas.assignment import (
-    AssignmentBulkCreate,
-    AssignmentBulkRead,
+    AssignmentAssign,
+    AssignmentAssigned,
     AssignmentCreate,
     AssignmentRead,
     AssignmentUpdate,
 )
 from app.services import assignment as assignment_service
 from app.services import itinerary as itinerary_service
-from app.services import membership as membership_service
-from app.services import travel_group as travel_group_service
 from app.services import user as user_service
 
 router = APIRouter(tags=["assignments"])
@@ -67,40 +65,44 @@ def list_tourist_assignments(
 
 
 @router.post(
-        "/itineraries/{itinerary_id}/assignments",
-        response_model=AssignmentBulkRead,
-        status_code= status.HTTP_201_CREATED,
+    "/itineraries/{itinerary_id}/assignments",
+    response_model=AssignmentAssigned,
+    status_code=status.HTTP_201_CREATED,
 )
-def create_bulk_assignments(
+def assign_itinerary(
     itinerary_id: int,
-    data: AssignmentBulkCreate,
-    response: Response,
+    data: AssignmentAssign,
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
-) -> dict:
-    """Assign an approved itinerary to several tourists or to a whole travel group."""
+) -> AssignmentAssigned:
+    """Assign an approved itinerary to several tourists at once.
+
+    Each booking of the package's tourists moves to ``assigned`` with the
+    itinerary stamped, so they leave the pending queue.
+    """
     itinerary = itinerary_service.get_itinerary(db, itinerary_id)
     if itinerary is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail= "Itinerary not found")
-
-    tourist_ids = data.tourist_ids
-    if tourist_ids is None:
-        if travel_group_service.get_travel_group(db, data.travel_group_id) is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                                detail="TravelGroup not found")
-        tourist_ids = membership_service.list_tourist_ids(db, data.travel_group_id)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Itinerary not found")
     try:
         assignment_service.check_itinerary_assignable(db, itinerary)
-        assigned, rejected = assignment_service.create_assignments(
-            db, itinerary, tourist_ids, admin.id, data.assignment_date
-        )
-    except LookupError as error:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
-    except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) 
-    if not assigned:
-        response.status_code = status.HTTP_409_CONFLICT
-    return {"assigned": assigned, "rejected": rejected}
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    assigned: list[int] = []
+    for tourist_id in data.user_ids:
+        _ensure_tourist_exists(db, tourist_id)
+        if (
+            assignment_service.get_assignment(db, itinerary_id, tourist_id, date.today())
+            is not None
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Itinerary already assigned to tourist"
+            )
+        try:
+            assignment_service.assign_itinerary(db, itinerary, tourist_id, admin.id)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        assigned.append(tourist_id)
+    return AssignmentAssigned(itinerary_id=itinerary_id, user_ids=assigned)
 
 
 @router.post(

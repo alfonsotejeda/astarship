@@ -24,6 +24,7 @@ from app.api.routes import (
     membership,
     modification_request,
     package,
+    package_bookings,
     proportion_category,
     proportion_type,
     rating,
@@ -50,6 +51,7 @@ api_router.include_router(activity_type.router, dependencies=authenticated)
 api_router.include_router(travel_group.router, dependencies=authenticated)
 api_router.include_router(itinerary.router, dependencies=authenticated)
 api_router.include_router(booking.router, dependencies=authenticated)
+api_router.include_router(package_bookings.router, dependencies=authenticated)
 api_router.include_router(catalog.router, dependencies=authenticated)
 api_router.include_router(tourist.router, dependencies=authenticated)
 api_router.include_router(coverage.router, dependencies=authenticated)
@@ -66,4 +68,4 @@ api_router.include_router(itinerary_approval.router, dependencies=authenticated)
 api_router.include_router(report.router, dependencies=authenticated)
 api_router.include_router(visit.router, dependencies=authenticated)
 api_router.include_router(rating.router, dependencies=authenticated)
-api_router.include_router(me.router)
+api_router.include_router(me.router, dependencies=authenticated)
