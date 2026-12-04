@@ -1,6 +1,10 @@
 """Tests for the attraction routes."""
 
+from math import degrees
+
 import pytest
+
+from app.services.attraction_network.tariff import EARTH_RADIUS_M
 
 PAYLOAD = {"name": "Malecón", "address": "Av. del Puerto", "latitude": 23.14, "longitude": -82.36}
 
@@ -271,3 +275,116 @@ def test_delete_attraction_with_activities_returns_409(client, as_user, activity
 
     assert response.status_code == 409
     assert client.get(f"/api/attractions/{attraction['id']}").status_code == 200
+
+
+@pytest.fixture
+def hand_example(client, as_user, activity_refs, approve_activity):
+    """The example worked by hand: B is 1300 m north of A and C 1100 m north of A.
+
+    From A, B takes 10 min by taxi ($3.95) or 22 min walking through C ($0). The group is
+    at A, where "Museum A" can't take place, and "Gallery B" (90 min) can replace it.
+    """
+    places = {
+        name: client.post(
+            "/api/attractions",
+            json={**PAYLOAD, "name": name, "latitude": 23.14 + degrees(meters / EARTH_RADIUS_M)},
+        ).json()
+        for name, meters in [("A", 0), ("B", 1300), ("C", 1100)]
+    }
+    museum = _add_activity(client, as_user, activity_refs, places["A"], "Museum A").json()
+    gallery = _add_activity(client, as_user, activity_refs, places["B"], "Gallery B").json()
+    approve_activity(gallery["id"])
+    return {"places": places, "museum": museum, "gallery": gallery}
+
+
+def _alternatives(client, attraction_id, activity_id, minutes):
+    return client.get(
+        f"/api/attractions/{attraction_id}/alternatives",
+        params={"activity_id": activity_id, "minutes": minutes},
+    )
+
+
+def test_alternatives_have_the_quickest_and_the_cheapest_route(client, hand_example):
+    a, b, c = (hand_example["places"][name]["id"] for name in "ABC")
+
+    response = _alternatives(client, a, hand_example["museum"]["id"], minutes=120)
+
+    assert response.status_code == 200
+    [alternative] = response.json()
+    assert alternative["activity"]["id"] == hand_example["gallery"]["id"]
+    assert alternative["quickest"] == {
+        "minutes": 10,
+        "cost": 3.95,
+        "meters": 1300,
+        "legs": [
+            {
+                "attraction_id": b,
+                "name": "B",
+                "meters": 1300,
+                "minutes": 10,
+                "cost": 3.95,
+                "mode": "taxi",
+            }
+        ],
+    }
+    cheapest = alternative["cheapest"]
+    assert (cheapest["minutes"], cheapest["cost"]) == (22, 0)
+    assert sum(leg["minutes"] for leg in cheapest["legs"]) == 22  # 18.3 + 3.3, no gap
+    assert [(leg["attraction_id"], leg["mode"]) for leg in cheapest["legs"]] == [
+        (c, "walk"),
+        (b, "walk"),
+    ]
+
+
+def test_alternatives_leave_out_the_cheapest_route_when_it_arrives_too_late(client, hand_example):
+    a = hand_example["places"]["A"]["id"]
+
+    response = _alternatives(client, a, hand_example["museum"]["id"], minutes=105)
+
+    [alternative] = response.json()
+    assert alternative["quickest"]["minutes"] == 10  # 10 + 90 <= 105
+    assert alternative["cheapest"] is None  # 22 + 90 > 105
+
+
+def test_alternatives_are_an_empty_list_when_none_arrives_in_time(client, hand_example):
+    a = hand_example["places"]["A"]["id"]
+
+    response = _alternatives(client, a, hand_example["museum"]["id"], minutes=90)
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_alternatives_return_404_when_the_attraction_is_missing(client, hand_example):
+    response = _alternatives(client, 999, hand_example["museum"]["id"], minutes=120)
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Attraction not found"
+
+
+def test_alternatives_return_404_when_the_activity_is_missing(client, hand_example):
+    response = _alternatives(client, hand_example["places"]["A"]["id"], 999, minutes=120)
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Activity not found"
+
+
+def test_alternatives_return_404_for_an_activity_the_user_cannot_see(
+    client, as_user, guide_id, insert_activity
+):
+    activity = insert_activity()  # pending, and written by another guide
+
+    with as_user(guide_id):
+        response = _alternatives(client, activity.attraction_id, activity.id, minutes=120)
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("params", [{"minutes": 0}, {}])
+def test_alternatives_return_422_without_a_positive_number_of_minutes(client, hand_example, params):
+    response = client.get(
+        f"/api/attractions/{hand_example['places']['A']['id']}/alternatives",
+        params={"activity_id": hand_example["museum"]["id"], **params},
+    )
+
+    assert response.status_code == 422

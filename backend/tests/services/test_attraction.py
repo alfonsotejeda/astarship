@@ -168,3 +168,29 @@ def test_deleted_attraction_leaves_the_network(db_session):
     attraction_service.delete_attraction(db_session, attraction)
 
     assert network_store.get_network(db_session).node(attraction_id) is None
+
+
+@pytest.mark.parametrize(
+    ("seconds", "minutes"),
+    [
+        # 10.17 + 10.83 + 10.83 = 31.83 → 32: down to 10 each, the two that lost most get one
+        ([610, 650, 650], [10, 11, 11]),
+        ([594], [10]),  # a single leg is rounded as usual
+        ([20], [1]),  # never less than a minute
+        ([], []),  # the group is already there
+    ],
+)
+def test_split_minutes_rounds_the_legs_to_add_up_to_the_rounded_total(seconds, minutes):
+    assert attraction_service.split_minutes(seconds) == minutes
+
+
+def test_split_minutes_never_drifts_from_the_real_total():
+    # 18.3 + 3.3 = 21.7: rounding each leg alone would show 18 + 3 = 21 next to a total of 22
+    assert sum(attraction_service.split_minutes([1100, 200])) == 22
+
+
+def test_split_rounded_works_in_any_unit():
+    # 10.4 + 10.3 + 10.5 = 31.2 m → 31: down to 10 each, the one that lost most gets one
+    assert attraction_service.split_rounded([10.4, 10.3, 10.5]) == [10, 10, 11]
+    # $1.006 + $1.002 = $2.008 → 201 cents: down to 100 each, then one to the first
+    assert attraction_service.split_rounded([1.006, 1.002], unit=0.01) == [101, 100]

@@ -1,5 +1,8 @@
 """Attraction service."""
 
+from collections.abc import Sequence
+from math import floor
+
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
@@ -8,15 +11,21 @@ from app.models.attraction import Attraction
 from app.models.user.user import User
 from app.schemas.activity import ActivityRead
 from app.schemas.attraction import (
+    AttractionAlternative,
     AttractionConnection,
     AttractionCreate,
     AttractionDetail,
     AttractionRead,
+    AttractionRoute,
     AttractionSummary,
     AttractionUpdate,
 )
 from app.services.activity import select_for_read, visible_to
+from app.services.alternatives import AlternativesService
 from app.services.attraction_network import store as network_store
+from app.services.attraction_network.graph import AttractionNetwork
+from app.services.attraction_network.routing import Route
+from app.services.attraction_network.tariff import Travel
 
 
 def list_attractions(db: Session) -> list[Attraction]:
@@ -53,20 +62,86 @@ def get_detail(db: Session, attraction: Attraction, viewer: User) -> AttractionD
 def connections_of(db: Session, attraction_id: int) -> list[AttractionConnection]:
     """Return the connections of an attraction in the network, quickest first."""
     network = network_store.get_network(db)
-    connections = []
-    for edge in network.edges_from(attraction_id):
-        travel = edge.travel
-        connections.append(
-            AttractionConnection(
-                attraction_id=edge.target,
-                name=network.node(edge.target).name,
-                meters=round(travel.meters),
-                minutes=max(1, round(travel.seconds / 60)),
-                cost=round(travel.cost, 2),
-                mode=travel.mode,
-            )
+    # Each connection is rounded on its own: they are separate trips, not the legs of a route
+    return [
+        connection
+        for edge in network.edges_from(attraction_id)
+        for connection in _connections(network, [edge.target], [edge.travel])
+    ]
+
+
+def find_alternatives(
+    db: Session, attraction_id: int, activity: Activity, minutes: int
+) -> list[AttractionAlternative]:
+    """Return the alternatives to an activity from an attraction, the soonest reached first."""
+    network = network_store.get_network(db)
+    return [
+        AttractionAlternative(
+            activity=ActivityRead.model_validate(alternative.activity),
+            quickest=_route(network, alternative.quickest),
+            cheapest=alternative.cheapest and _route(network, alternative.cheapest),
         )
-    return connections
+        for alternative in AlternativesService().find(db, attraction_id, activity, minutes)
+    ]
+
+
+def split_rounded(values: list[float], unit: float = 1) -> list[int]:
+    """Round the legs of a route to whole units so that they add up to the rounded total.
+
+    Each leg is rounded down, and the units still missing to reach the rounded total go,
+    one each, to the legs that lost the most in that rounding (largest remainder method).
+    """
+    exact = [value / unit for value in values]
+    whole = [floor(value) for value in exact]
+    missing = round(sum(exact)) - sum(whole)
+    lost_most = sorted(range(len(exact)), key=lambda i: exact[i] - whole[i], reverse=True)
+    for i in lost_most[:missing]:
+        whole[i] += 1
+    return whole
+
+
+def split_minutes(seconds: list[float]) -> list[int]:
+    """The legs in whole minutes, adding up to the total; never less than one minute a leg.
+
+    Only a leg under half a minute can make the sum go over the total.
+    """
+    return [max(1, minutes) for minutes in split_rounded(seconds, unit=60)]
+
+
+def _connections(
+    network: AttractionNetwork, stops: Sequence[int], travels: Sequence[Travel]
+) -> list[AttractionConnection]:
+    """Each travel as the connection to its stop, rounded so that they add up to the totals."""
+    minutes = split_minutes([travel.seconds for travel in travels])
+    meters = split_rounded([travel.meters for travel in travels])
+    cents = split_rounded([travel.cost for travel in travels], unit=0.01)
+    return [
+        AttractionConnection(
+            attraction_id=stop,
+            name=network.node(stop).name,
+            meters=leg_meters,
+            minutes=leg_minutes,
+            cost=leg_cents / 100,
+            mode=travel.mode,
+        )
+        for stop, travel, leg_minutes, leg_meters, leg_cents in zip(
+            stops, travels, minutes, meters, cents, strict=True
+        )
+    ]
+
+
+def _route(network: AttractionNetwork, route: Route) -> AttractionRoute:
+    """A route with its totals, each leg as the connection to the next stop.
+
+    The totals are those of the legs added up, so what the guide sees adds up.
+    """
+    legs = _connections(network, route.stops[1:], route.legs)
+    return AttractionRoute(
+        minutes=sum(leg.minutes for leg in legs),
+        cost=round(sum(leg.cost for leg in legs), 2),
+        meters=sum(leg.meters for leg in legs),
+        legs=legs,
+    )
 
 
 def create_attraction(db: Session, data: AttractionCreate) -> Attraction:
