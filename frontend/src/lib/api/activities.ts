@@ -21,12 +21,12 @@ export interface Activity {
   creation_date: string;
   activity_type_code: string | null;
   category_id: number | null;
-  user_id: number | null;
+  guide_id: number | null;
   attraction_id: number | null;
   // Expanded for display: Attraction, Duration and the author (pantallas.md §2)
   attraction_name: string | null;
   author_name: string | null;
-  duration_minutes: number;
+  duration: number;
   // Times it appears in approved itineraries
   uses: number;
   // The administrator's last review of a new activity (#156)
@@ -39,7 +39,7 @@ export interface ActivityForm {
   activity_type_code: string;
   category_id: number;
   effort_level: number;
-  duration_minutes: number;
+  duration: number;
 }
 
 export interface ActivityValidationRequest {
@@ -70,9 +70,9 @@ export function toActivityType(code: string | null): ActivityType | undefined {
 
 // Same scale as the reports: 1 low, 2 medium, 3 high
 export function toEffortLevel(level: number): EffortLevel {
-  if (level <= 1) return "bajo";
-  if (level === 2) return "medio";
-  return "alto";
+  if (level <= 1) return "low";
+  if (level === 2) return "medium";
+  return "high";
 }
 
 // RNF-10: a guide gets the approved ones plus their own; the admin, all of them

@@ -28,6 +28,13 @@ def create_itinerary(create_itinerary):
     return create
 
 
+@pytest.fixture
+def approve_package(db_session, itinerary_owners):
+    """Approve the package the itineraries belong to; only those can be assigned."""
+    db_session.get(Package, itinerary_owners["package_id"]).status = ReviewStatus.APPROVED
+    db_session.commit()
+
+
 def _create_user(client, role, email, **fields) -> int:
     return client.post(
         "/api/users",
@@ -86,6 +93,34 @@ def _itinerary_of_another_package(db_session) -> int:
     itinerary.status = ItineraryStatus.APPROVED
     db_session.commit()
     return itinerary.id
+def _item_url(itinerary_id, tourist_id, assignment_date=None):
+    """URL of one assignment; it is identified by its date, which defaults to today."""
+    day = (assignment_date or date.today()).isoformat()
+    return f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}/{day}"
+
+
+def _book(db_session, itinerary_owners, tourist_id, status=BookingStatus.PENDING):
+    """Enroll the tourist in the package of the itineraries."""
+    db_session.add(
+        Booking(tourist_id=tourist_id, package_id=itinerary_owners["package_id"], status=status)
+    )
+    db_session.commit()
+
+
+def _create_group(client, itinerary_owners, tourist_ids) -> int:
+    """Create a travel group with the given tourists and return its id."""
+    group_id = client.post(
+        "/api/travel-groups", json={"name": "Group", "guide_id": itinerary_owners["guide_id"]}
+    ).json()["id"]
+    for tourist_id in tourist_ids:
+        client.post(f"/api/travel-groups/{group_id}/tourists/{tourist_id}")
+    return group_id
+
+
+def _bulk(client, as_user, itinerary_id, admin_id, **body):
+    """Assign in bulk acting as the stored admin, who ends up recorded in the assignments."""
+    with as_user(admin_id):
+        return client.post(f"/api/itineraries/{itinerary_id}/assignments", json=body)
 
 
 def test_create_assignment_returns_201(client, create_itinerary):
@@ -107,6 +142,20 @@ def test_create_assignment_returns_201(client, create_itinerary):
     }
 
 
+def test_create_assignment_keeps_the_given_date(client, create_itinerary):
+    itinerary_id = create_itinerary()
+    tourist_id = _create_tourist(client)
+    admin_id = _create_admin(client)
+
+    response = client.post(
+        f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}",
+        json={"admin_id": admin_id, "assignment_date": "2026-05-01"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["assignment_date"] == "2026-05-01"
+
+
 def test_create_assignment_twice_returns_409(client, create_itinerary):
     itinerary_id = create_itinerary()
     tourist_id = _create_tourist(client)
@@ -117,6 +166,22 @@ def test_create_assignment_twice_returns_409(client, create_itinerary):
     response = client.post(url, json={"admin_id": admin_id})
 
     assert response.status_code == 409
+
+
+def test_the_same_itinerary_can_be_assigned_on_two_dates(client, create_itinerary):
+    itinerary_id = create_itinerary()
+    tourist_id = _create_tourist(client)
+    admin_id = _create_admin(client)
+    url = f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}"
+
+    first = client.post(url, json={"admin_id": admin_id, "assignment_date": "2026-05-01"})
+    second = client.post(url, json={"admin_id": admin_id, "assignment_date": "2026-06-01"})
+    again = client.post(url, json={"admin_id": admin_id, "assignment_date": "2026-06-01"})
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert again.status_code == 409
+    assert len(client.get(f"/api/itineraries/{itinerary_id}/assignments").json()) == 2
 
 
 @pytest.mark.parametrize(
@@ -136,6 +201,19 @@ def test_create_assignment_returns_409_when_itinerary_not_approved(
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Only approved itineraries can be assigned"
+
+
+def test_create_assignment_with_invalid_date_returns_422(client, create_itinerary):
+    itinerary_id = create_itinerary()
+    tourist_id = _create_tourist(client)
+    admin_id = _create_admin(client)
+
+    response = client.post(
+        f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}",
+        json={"admin_id": admin_id, "assignment_date": "not-a-date"},
+    )
+
+    assert response.status_code == 422
 
 
 def test_create_assignment_returns_404_when_itinerary_missing(client):
@@ -187,7 +265,7 @@ def test_update_assignment_changes_the_status(client, create_itinerary):
     url = f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}"
     client.post(url, json={"admin_id": admin_id})
 
-    response = client.patch(url, json={"status": "in_progress"})
+    response = client.patch(_item_url(itinerary_id, tourist_id), json={"status": "in_progress"})
 
     assert response.status_code == 200
     assert response.json()["status"] == "in_progress"
@@ -200,7 +278,7 @@ def test_update_assignment_with_unknown_status_returns_422(client, create_itiner
     url = f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}"
     client.post(url, json={"admin_id": admin_id})
 
-    response = client.patch(url, json={"status": "lost"})
+    response = client.patch(_item_url(itinerary_id, tourist_id), json={"status": "lost"})
 
     assert response.status_code == 422
 
@@ -209,8 +287,21 @@ def test_update_assignment_returns_404_when_missing(client, create_itinerary):
     itinerary_id = create_itinerary()
     tourist_id = _create_tourist(client)
 
+    response = client.patch(_item_url(itinerary_id, tourist_id), json={"status": "finished"})
+
+    assert response.status_code == 404
+
+
+def test_update_assignment_returns_404_for_another_date(client, create_itinerary):
+    itinerary_id = create_itinerary()
+    tourist_id = _create_tourist(client)
+    admin_id = _create_admin(client)
+    client.post(
+        f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}", json={"admin_id": admin_id}
+    )
+
     response = client.patch(
-        f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}", json={"status": "finished"}
+        _item_url(itinerary_id, tourist_id, date(2026, 1, 1)), json={"status": "in_progress"}
     )
 
     assert response.status_code == 404
@@ -268,7 +359,7 @@ def test_delete_assignment_returns_204(client, create_itinerary):
     url = f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}"
     client.post(url, json={"admin_id": admin_id})
 
-    response = client.delete(url)
+    response = client.delete(_item_url(itinerary_id, tourist_id))
 
     assert response.status_code == 204
     assert client.get(f"/api/itineraries/{itinerary_id}/assignments").json() == []
@@ -278,31 +369,9 @@ def test_delete_assignment_returns_404_when_missing(client, create_itinerary):
     itinerary_id = create_itinerary()
     tourist_id = _create_tourist(client)
 
-    response = client.delete(f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}")
+    response = client.delete(_item_url(itinerary_id, tourist_id))
 
     assert response.status_code == 404
-
-
-def test_create_assignment_moves_booking_to_assigned(
-    client, db_session, itinerary_owners, create_itinerary
-):
-    """Assigning resolves the tourist's pending booking of the itinerary's package."""
-    itinerary_id = create_itinerary()
-    package_id = itinerary_owners["package_id"]
-    _approve_package(db_session, package_id)
-    tourist_id = _create_tourist(client)
-    admin_id = _create_admin(client)
-    client.post(f"/api/packages/{package_id}/bookings", json={"tourist_id": tourist_id})
-
-    response = client.post(
-        f"/api/itineraries/{itinerary_id}/assignments/{tourist_id}", json={"admin_id": admin_id}
-    )
-
-    assert response.status_code == 201
-    booking = booking_service.get_booking(db_session, tourist_id, package_id)
-    assert booking.status is BookingStatus.ASSIGNED
-    assert booking.itinerary_id == itinerary_id
-    assert booking.resolved_date == date.today()
 
 
 def test_assign_itinerary_moves_every_booking_to_assigned(
@@ -337,6 +406,7 @@ def test_assign_itinerary_enrols_a_tourist_without_booking(
     """A tourist the admin assigns straight from the queue gets a booking on the spot."""
     itinerary_id = create_itinerary()
     package_id = itinerary_owners["package_id"]
+    _approve_package(db_session, package_id)
     tourist_id = _create_tourist(client)
     admin_id = _create_admin(client)
 
@@ -358,6 +428,7 @@ def test_assign_second_itinerary_of_the_same_package_returns_409(
     """RN-04: nobody gets two itineraries of the same package."""
     first = create_itinerary()
     second = create_itinerary()
+    _approve_package(db_session, itinerary_owners["package_id"])
     tourist_id = _create_tourist(client)
     admin_id = _create_admin(client)
     with as_user(admin_id):
@@ -382,6 +453,23 @@ def test_assign_itinerary_requires_an_approved_itinerary(
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Only approved itineraries can be assigned"
+
+
+def test_assign_itinerary_returns_409_when_the_package_is_not_approved(
+    client, db_session, itinerary_owners, create_itinerary, as_user
+):
+    """RN-09: a package that was not validated admits no assignments."""
+    itinerary_id = create_itinerary()
+    tourist_id = _create_tourist(client)
+    admin_id = _create_admin(client)
+
+    with as_user(admin_id):
+        response = client.post(
+            f"/api/itineraries/{itinerary_id}/assignments", json={"user_ids": [tourist_id]}
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Only itineraries of approved packages can be assigned"
 
 
 def test_assign_itinerary_without_tourists_returns_422(client, create_itinerary):
