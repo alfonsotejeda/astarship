@@ -232,6 +232,67 @@ class Rc2Report(BaseModel):
     summary: Rc2Summary
 
 
+class Rc3SortColumn(StrEnum):
+    """Columns the RC-3 table can be sorted by."""
+
+    ITINERARY_ID = "itinerary_id"
+    PACKAGE = "package_name"
+    GUIDE = "guide_name"
+    REVIEWER = "reviewer_name"
+    REVIEW_DATE = "review_date"
+    RESULT = "result"
+    OBSERVATIONS = "observations"
+
+
+class Rc3Row(BaseModel):
+    """One review of an itinerary, made by a guide or the operations manager."""
+
+    key: str
+    itinerary_id: int
+    package_name: str
+    guide_name: str
+    reviewer_id: int
+    reviewer_name: str
+    review_date: date
+    result: ItineraryStatus
+    observations: str | None
+
+
+class Rc3ChartPoint(BaseModel):
+    """Reviews of one month, grouped by their result."""
+
+    month: str
+    label: str
+    approved: int
+    returned: int
+    validated: int
+
+
+class Rc3Summary(BaseModel):
+    """Totals shown in the RC-3 tiles."""
+
+    validations: int
+    approved: int
+    returned: int
+    itineraries: int
+
+
+class Rc3Reviewer(BaseModel):
+    """Reviewer offered as a filter option."""
+
+    id: int
+    name: str
+
+
+class Rc3Report(BaseModel):
+    """RC-3 table rows, the monthly chart, the summary tiles and the reviewer options."""
+
+    rows: list[Rc3Row]
+    chart: list[Rc3ChartPoint]
+    summary: Rc3Summary
+    reviewers: list[Rc3Reviewer]
+
+
 class Rc4SortColumn(StrEnum):
     """Columns the RC-4 table can be sorted by."""
 
