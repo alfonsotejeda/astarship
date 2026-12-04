@@ -3,7 +3,7 @@
 from datetime import date
 from enum import StrEnum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.status import ItineraryStatus
 
@@ -363,3 +363,135 @@ class Rc4Report(BaseModel):
     summary: Rc4Summary
     itineraries: list[Rc4Itinerary]
     groups: list[Rc4Group]
+
+
+class Rc6AbandonmentSortColumn(StrEnum):
+    """Columns the RC-6 abandonment table can be sorted by."""
+
+    ACTIVITY_NAME = "activity_name"
+    GUIDE = "guide_name"
+    PACKAGE = "package_name"
+    EFFORT = "effort"
+    VISITS = "visits"
+    SKIPPED = "skipped"
+    ABANDONMENT = "abandonment"
+
+
+class Rc6RequesterSortColumn(StrEnum):
+    """Columns the RC-6 requesters table can be sorted by."""
+
+    TOURIST = "tourist_name"
+    GROUP = "group_name"
+    PACKAGE = "package_name"
+    REQUESTS = "requests"
+    RATING = "rating"
+    GROUP_RATING = "group_rating"
+    DIFFERENCE = "difference"
+
+
+class Rc6ScatterPoint(BaseModel):
+    """A package's average rating at one effort level, as a point of the dispersion."""
+
+    package_id: int
+    package_name: str
+    effort: EffortLevel
+    effort_value: int
+    rating: float
+    visits: int
+    rated: int
+
+
+class Rc6Trend(BaseModel):
+    """Linear trend of the effort ↔ rating dispersion, with its Pearson coefficient."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    slope: float
+    intercept: float
+    correlation: float | None
+    from_: tuple[float, float] = Field(alias="from")
+    to: tuple[float, float]
+
+
+class Rc6PackagePoint(BaseModel):
+    """Average rating of a package at each effort band."""
+
+    package_id: int
+    package_name: str
+    low: float | None
+    medium: float | None
+    high: float | None
+
+
+class Rc6EffortSummary(BaseModel):
+    """Visits, ratings and abandonment of one effort band."""
+
+    effort: EffortLevel
+    label: str
+    visits: int
+    rated: int
+    rating: float | None
+    abandonment: float
+
+
+class Rc6AbandonmentRow(BaseModel):
+    """An activity in a package with its abandonment rate and the guide who created it."""
+
+    id: str
+    activity_id: int
+    activity_name: str
+    effort: EffortLevel
+    package_id: int
+    package_name: str
+    guide_id: int
+    guide_name: str
+    visits: int
+    completed: int
+    skipped: int
+    abandonment: float
+    rating: float | None
+
+
+class Rc6RequesterRow(BaseModel):
+    """A tourist who requested a modification compared with one of their travel groups."""
+
+    id: str
+    tourist_id: int
+    tourist_name: str
+    group_id: int
+    group_name: str
+    package_id: int
+    package_name: str
+    requests: int
+    visits: int
+    rated: int
+    rating: float | None
+    group_rating: float | None
+    difference: float | None
+
+
+class Rc6Summary(BaseModel):
+    """Totals shown in the RC-6 tiles."""
+
+    packages: int
+    activities: int
+    visits: int
+    completed: int
+    skipped: int
+    rated: int
+    rating: float | None
+    abandonment: float
+    requesters: int
+    requests: int
+
+
+class Rc6Report(BaseModel):
+    """RC-6 charts, both result tables, their trend and the summary tiles."""
+
+    scatter: list[Rc6ScatterPoint]
+    package_chart: list[Rc6PackagePoint]
+    effort_summary: list[Rc6EffortSummary]
+    abandonment: list[Rc6AbandonmentRow]
+    requesters: list[Rc6RequesterRow]
+    trend: Rc6Trend | None
+    summary: Rc6Summary
