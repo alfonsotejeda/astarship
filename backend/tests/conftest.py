@@ -2,11 +2,11 @@
 
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
-from datetime import date, time
+from datetime import UTC, date, datetime, time
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -21,11 +21,13 @@ from app.models.assignment import Assignment
 from app.models.attraction import Attraction
 from app.models.category import Category
 from app.models.coverage import Coverage
+from app.models.itinerary_approval import ItineraryApproval
 from app.models.itinerary_composition import ItineraryComposition
+from app.models.itinerary_validation import ItineraryValidation
 from app.models.membership import Membership
 from app.models.proportion_category import ProportionCategory
 from app.models.proportion_type import ProportionType
-from app.models.status import ItineraryStatus
+from app.models.status import ApprovalResult, ItineraryStatus, ReviewStatus
 from app.models.travel_group import TravelGroup
 from app.models.user.admin import Admin
 from app.models.user.user import User
@@ -34,12 +36,13 @@ from app.schemas.authorization import AuthorizationUpsert
 from app.schemas.itinerary import ItineraryCreate
 from app.schemas.itinerary_composition import ItineraryCompositionCreate
 from app.schemas.package import PackageCreate
-from app.schemas.user import AdminCreate, GuideCreate, TouristCreate
+from app.schemas.user import AdminCreate, GuideCreate, OperationsManagerCreate, TouristCreate
 from app.services import authorization as authorization_service
 from app.services import itinerary as itinerary_service
 from app.services import itinerary_composition as composition_service
 from app.services import package as package_service
 from app.services import user as user_service
+from app.services.attraction_network import store as network_store
 
 
 def pytest_configure() -> None:
@@ -52,6 +55,12 @@ def _set_sqlite_pragma(dbapi_connection, connection_record):
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
+
+
+@pytest.fixture(autouse=True)
+def _no_cached_network() -> None:
+    """The attraction network outlives requests in memory; every test starts without one."""
+    network_store.invalidate()
 
 
 @pytest.fixture
@@ -74,6 +83,12 @@ def db_session() -> Generator[Session, None, None]:
 def _test_admin() -> User:
     """Admin that is never stored, so it doesn't show up in the data of a test."""
     return User(id=0, name="Root", email="root@example.com", password_hash="", admin=Admin(id=0))
+
+
+@pytest.fixture
+def admin_viewer() -> User:
+    """User who sees every activity (RNF-10), for service calls that need someone watching."""
+    return _test_admin()
 
 
 @pytest.fixture
@@ -131,7 +146,7 @@ def itinerary_owners(db_session: Session) -> dict[str, int]:
 
 
 @pytest.fixture
-def approve_activity(client: TestClient):
+def approve_activity(client: TestClient, as_user):
     """Return a function that approves an activity through the validation endpoint."""
     reviewer: dict[str, int] = {}
 
@@ -146,10 +161,10 @@ def approve_activity(client: TestClient):
                     "password": "x",
                 },
             ).json()["id"]
-        response = client.post(
-            f"/api/activities/{activity_id}/validations",
-            json={"admin_id": reviewer["id"], "result": "approved"},
-        )
+        with as_user(reviewer["id"]):
+            response = client.post(
+                f"/api/activities/{activity_id}/validations", json={"result": "approved"}
+            )
         assert response.status_code == 201
 
     return approve
@@ -282,6 +297,87 @@ def rc2_data(db_session: Session, itinerary_owners, insert_activity) -> dict[str
         "hiking_category_id": peak.category_id,
         "water_category_id": water_category.id,
         "itineraries": [first, second, pending, alps, last],
+    }
+
+
+@pytest.fixture
+def rc3_data(db_session, itinerary_owners):
+    """Three itineraries reviewed by one guide and one manager in different months."""
+    andes_id, guide_id = itinerary_owners["package_id"], itinerary_owners["guide_id"]
+    admin_id = package_service.get_package(db_session, andes_id).admin_id
+    alps_id = package_service.create_package(
+        db_session, PackageCreate(name="Alps", destination="Swiss", admin_id=admin_id)
+    ).id
+
+    def create_itinerary(package_id: int, created: date, status: ItineraryStatus) -> int:
+        itinerary = itinerary_service.create_itinerary(
+            db_session,
+            ItineraryCreate(
+                creation_date=created,
+                activity_count=2,
+                package_id=package_id,
+                guide_id=guide_id,
+            ),
+        )
+        itinerary.status = status
+        db_session.commit()
+        return itinerary.id
+
+    first = create_itinerary(andes_id, date(2026, 1, 1), ItineraryStatus.APPROVED)
+    second = create_itinerary(andes_id, date(2026, 2, 1), ItineraryStatus.PENDING)
+    third = create_itinerary(alps_id, date(2026, 3, 1), ItineraryStatus.PENDING)
+
+    reviewer = user_service.create_user(
+        db_session,
+        GuideCreate(
+            name="Rosa", role="guide", email="rosa@example.com", password="x", specialty="Nature"
+        ),
+    )
+    manager = user_service.create_user(
+        db_session,
+        OperationsManagerCreate(
+            name="Marta", role="operations_manager", email="marta@example.com", password="x"
+        ),
+    )
+
+    db_session.add_all(
+        [
+            ItineraryValidation(
+                itinerary_id=first,
+                guide_id=reviewer.id,
+                validation_date=datetime(2026, 1, 15, 9, tzinfo=UTC),
+                result=True,
+            ),
+            ItineraryValidation(
+                itinerary_id=second,
+                guide_id=reviewer.id,
+                validation_date=datetime(2026, 2, 10, 9, tzinfo=UTC),
+                result=False,
+                observations="Fix the pace",
+            ),
+            ItineraryApproval(
+                itinerary_id=first,
+                manager_id=manager.id,
+                approval_date=datetime(2026, 2, 20, 9, tzinfo=UTC),
+                result=ApprovalResult.APPROVED,
+                observations="Looks good",
+            ),
+            ItineraryApproval(
+                itinerary_id=third,
+                manager_id=manager.id,
+                approval_date=datetime(2026, 3, 5, 9, tzinfo=UTC),
+                result=ApprovalResult.REJECTED,
+                observations="Too long",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    return {
+        "itineraries": [first, second, third],
+        "packages": {"andes": andes_id, "alps": alps_id},
+        "reviewer_id": reviewer.id,
+        "manager_id": manager.id,
     }
 
 
@@ -472,6 +568,56 @@ def visit_scenario(
 
 
 @pytest.fixture
+def rating_scenario(db_session: Session, visit_scenario: dict, itinerary_owners) -> dict:
+    """Visits of the visit scenario rated over a two-day trip; the museum is Gil's activity."""
+    museum_id, hike_id = visit_scenario["activity_ids"]
+    museum = db_session.get(Activity, museum_id)
+    museum.guide_id = itinerary_owners["guide_id"]
+    hike = db_session.get(ItineraryComposition, (visit_scenario["itinerary_id"], hike_id))
+    hike.day = 2
+    trip = {
+        "itinerary_id": visit_scenario["itinerary_id"],
+        "assignment_date": visit_scenario["assignment_date"],
+    }
+    db_session.add_all(
+        [
+            Visit(
+                **trip,
+                tourist_id=visit_scenario["tourist_id"],
+                activity_id=museum_id,
+                status="done",
+                rating=5,
+                comment="Great",
+            ),
+            Visit(
+                **trip,
+                tourist_id=visit_scenario["tourist_id"],
+                activity_id=hike_id,
+                status="skipped",
+            ),
+            Visit(
+                **trip,
+                tourist_id=visit_scenario["other_tourist_id"],
+                activity_id=hike_id,
+                status="done",
+                rating=2,
+            ),
+        ]
+    )
+    db_session.commit()
+    hugo = db_session.scalars(
+        select(User).where(User.email == "hugo@example.com")
+    ).one()
+    return {
+        **visit_scenario,
+        "guide_id": itinerary_owners["guide_id"],
+        "other_guide_id": hugo.id,
+        "museum_id": museum_id,
+        "hike_id": hike_id,
+    }
+
+
+@pytest.fixture
 def rc5_data(db_session, itinerary_owners):
     """Two packages with three itineraries whose parametrization and coverage differ."""
     andes_id, guide_id = itinerary_owners["package_id"], itinerary_owners["guide_id"]
@@ -588,4 +734,181 @@ def rc5_data(db_session, itinerary_owners):
         "packages": {"andes": andes_id, "alps": alps_id},
         "categories": {name: category.id for name, category in categories.items()},
         "itineraries": {"first": first, "second": second, "third": third},
+    }
+
+
+@pytest.fixture
+def catalog_data(db_session: Session, itinerary_owners: dict[str, int]) -> dict[str, object]:
+    """An offered package with approved itineraries, categories, attractions and ratings.
+
+    It also stores the packages RN-09 must hide: one not validated and one approved
+    without any approved itinerary.
+    """
+    package_id, guide_id = itinerary_owners["package_id"], itinerary_owners["guide_id"]
+    package = package_service.get_package(db_session, package_id)
+    package.status = ReviewStatus.APPROVED
+    admin_id = package.admin_id
+
+    nature = Category(name="Nature")
+    culture = Category(name="Culture")
+    activity_type = ActivityType(code="catalog", name="Catalog")
+    sierra = Attraction(name="Sierra", address="Road 1", latitude=20.0, longitude=-76.0)
+    museum_place = Attraction(name="Museum", address="Road 2", latitude=21.0, longitude=-75.0)
+    db_session.add_all([nature, culture, activity_type, sierra, museum_place])
+    db_session.flush()
+    db_session.add_all(
+        [
+            Coverage(category_id=nature.id, package_id=package_id),
+            Coverage(category_id=culture.id, package_id=package_id),
+        ]
+    )
+
+    def add_activity(name: str, effort: int, attraction: Attraction) -> Activity:
+        activity = Activity(
+            name=name,
+            effort_level=effort,
+            duration=90,
+            activity_type_code=activity_type.code,
+            category_id=nature.id,
+            guide_id=guide_id,
+            attraction_id=attraction.id,
+        )
+        db_session.add(activity)
+        db_session.flush()
+        return activity
+
+    museum_visit = add_activity("Museum visit", 1, museum_place)
+    hike = add_activity("Peak hike", 3, sierra)
+    walk = add_activity("City walk", 2, sierra)
+
+    def add_itinerary(
+        creation_date: date,
+        status: ItineraryStatus,
+        package: int = package_id,
+    ) -> int:
+        itinerary = itinerary_service.create_itinerary(
+            db_session,
+            ItineraryCreate(
+                creation_date=creation_date,
+                activity_count=3,
+                package_id=package,
+                guide_id=guide_id,
+            ),
+        )
+        itinerary.status = status
+        db_session.commit()
+        return itinerary.id
+
+    offered = add_itinerary(date(2026, 10, 1), ItineraryStatus.APPROVED)
+    db_session.add_all(
+        [
+            ItineraryComposition(
+                itinerary_id=offered,
+                activity_id=museum_visit.id,
+                order=2,
+                day=1,
+                start_time=time(11),
+            ),
+            ItineraryComposition(
+                itinerary_id=offered, activity_id=walk.id, order=1, day=1, start_time=time(9)
+            ),
+            ItineraryComposition(
+                itinerary_id=offered, activity_id=hike.id, order=1, day=2, start_time=time(8)
+            ),
+        ]
+    )
+    second = add_itinerary(date(2026, 10, 5), ItineraryStatus.APPROVED)
+    db_session.add(
+        ItineraryComposition(
+            itinerary_id=second, activity_id=walk.id, order=1, day=1, start_time=time(10)
+        )
+    )
+    pending = add_itinerary(date(2026, 10, 6), ItineraryStatus.PENDING)
+    db_session.add(
+        ItineraryComposition(
+            itinerary_id=pending, activity_id=hike.id, order=1, day=1, start_time=time(10)
+        )
+    )
+    db_session.commit()
+
+    validated_package = package_service.create_package(
+        db_session, PackageCreate(name="Alps", destination="Swiss", admin_id=admin_id)
+    )
+    add_itinerary(date(2026, 10, 7), ItineraryStatus.APPROVED, validated_package.id)
+    empty_package = package_service.create_package(
+        db_session, PackageCreate(name="Baltic", destination="Estonia", admin_id=admin_id)
+    )
+    empty_package.status = ReviewStatus.APPROVED
+    add_itinerary(date(2026, 10, 8), ItineraryStatus.PENDING, empty_package.id)
+    db_session.commit()
+
+    ada = user_service.create_user(
+        db_session,
+        TouristCreate(
+            name="Ada", role="tourist", email="catalog-ada@example.com", password="x", age=30
+        ),
+    )
+    ben = user_service.create_user(
+        db_session,
+        TouristCreate(
+            name="Ben", role="tourist", email="catalog-ben@example.com", password="x", age=31
+        ),
+    )
+    first_trip = date(2026, 11, 1)
+    second_trip = date(2026, 11, 2)
+    db_session.add_all(
+        [
+            Assignment(
+                itinerary_id=offered,
+                tourist_id=ada.id,
+                assignment_date=first_trip,
+                admin_id=admin_id,
+            ),
+            Assignment(
+                itinerary_id=offered,
+                tourist_id=ben.id,
+                assignment_date=second_trip,
+                admin_id=admin_id,
+            ),
+        ]
+    )
+    db_session.add_all(
+        [
+            Visit(
+                itinerary_id=offered,
+                tourist_id=ada.id,
+                assignment_date=first_trip,
+                activity_id=museum_visit.id,
+                status="done",
+                rating=5,
+            ),
+            Visit(
+                itinerary_id=offered,
+                tourist_id=ada.id,
+                assignment_date=first_trip,
+                activity_id=walk.id,
+                status="done",
+                rating=3,
+            ),
+            Visit(
+                itinerary_id=offered,
+                tourist_id=ben.id,
+                assignment_date=second_trip,
+                activity_id=museum_visit.id,
+                status="done",
+                rating=2,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    return {
+        "package_id": package_id,
+        "offered_itinerary_id": offered,
+        "second_itinerary_id": second,
+        "pending_itinerary_id": pending,
+        "validated_package_id": validated_package.id,
+        "empty_package_id": empty_package.id,
+        "category_ids": {"nature": nature.id, "culture": culture.id},
+        "attraction_ids": {"sierra": sierra.id, "museum": museum_place.id},
     }

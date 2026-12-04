@@ -1,5 +1,4 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { ActivityType } from "@/components/Badge/Badge";
 import type { EffortLevel } from "@/components/EffortMeter/EffortMeter";
 import { request } from "./client";
 import type { ItineraryStatus } from "./itineraries";
@@ -74,7 +73,8 @@ export interface Rc2Row {
   activity_name: string;
   category_id: number;
   category_name: string;
-  activity_type_code: ActivityType;
+  // Catalog code from the backend (e.g. "hike"), not a Badge tone
+  activity_type_code: string;
   activity_type_name: string;
   effort: EffortLevel;
   uses: number;

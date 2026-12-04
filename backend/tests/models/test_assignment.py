@@ -28,7 +28,7 @@ def test_table_name():
     assert Assignment.__tablename__ == "assignments"
 
 
-def test_primary_key_is_itinerary_and_tourist():
+def test_primary_key_is_itinerary_tourist_and_date():
     assert {c.name for c in Assignment.__table__.primary_key}=={"itinerary_id",
                                                                 "tourist_id",
                                                                 "assignment_date"}

@@ -1,9 +1,10 @@
 """Tests for the activity service."""
 
 import pytest
+from sqlalchemy import event
 
 from app.models.status import ReviewStatus
-from app.schemas.activity import ActivityCreate, ActivityUpdate
+from app.schemas.activity import ActivityCreate, ActivityRead, ActivityUpdate
 from app.schemas.activity_type import ActivityTypeCreate
 from app.schemas.attraction import AttractionCreate
 from app.schemas.category import CategoryCreate
@@ -43,8 +44,9 @@ def refs(db_session):
 
 
 def _create(db_session, refs, name="Hiking", **overrides):
-    data = ActivityCreate(**{"name": name, "effort_level": 3, "duration": 90, **refs, **overrides})
-    return activity_service.create_activity(db_session, data)
+    fields = {"name": name, "effort_level": 3, "duration": 90, **refs, **overrides}
+    guide_id = fields.pop("guide_id")
+    return activity_service.create_activity(db_session, ActivityCreate(**fields), guide_id)
 
 
 def test_create_activity_persists_it(db_session, refs):
@@ -70,20 +72,24 @@ def test_create_activity_persists_it(db_session, refs):
         ("attraction_id", 999, "Attraction"),
     ],
 )
-def test_create_activity_with_unknown_reference_raises(db_session, refs, field, value, message):
+def test_create_activity_with_unknown_reference_raises(
+    db_session, refs, admin_viewer, field, value, message
+):
     with pytest.raises(LookupError, match=message):
         _create(db_session, refs, **{field: value})
 
-    assert activity_service.list_activities(db_session) == []
+    assert activity_service.list_activities(db_session, admin_viewer) == []
 
 
-def test_create_activity_rejects_repeated_name_in_the_same_attraction(db_session, refs):
+def test_create_activity_rejects_repeated_name_in_the_same_attraction(
+    db_session, refs, admin_viewer
+):
     _create(db_session, refs, name="Tour")
 
     with pytest.raises(ValueError, match="already exists"):
         _create(db_session, refs, name="Tour")
 
-    assert len(activity_service.list_activities(db_session)) == 1
+    assert len(activity_service.list_activities(db_session, admin_viewer)) == 1
 
 
 def test_create_activity_allows_same_name_in_another_attraction(db_session, refs):
@@ -182,6 +188,26 @@ def test_update_activity_keeping_its_own_name_is_allowed(db_session, refs):
     assert updated.effort_level == 5
 
 
+def test_corrected_rejected_activity_goes_back_to_pending(db_session, refs):
+    activity = _create(db_session, refs)
+    activity.status = ReviewStatus.REJECTED
+    db_session.commit()
+
+    updated = activity_service.update_activity(db_session, activity, ActivityUpdate(duration=45))
+
+    assert updated.status is ReviewStatus.PENDING
+
+
+def test_update_activity_keeps_an_approved_activity_approved(db_session, refs):
+    activity = _create(db_session, refs)
+    activity.status = ReviewStatus.APPROVED
+    db_session.commit()
+
+    updated = activity_service.update_activity(db_session, activity, ActivityUpdate(duration=45))
+
+    assert updated.status is ReviewStatus.APPROVED
+
+
 def test_delete_activity_removes_it(db_session, refs):
     activity = _create(db_session, refs, name="Temp", effort_level=1, duration=60)
 
@@ -190,18 +216,18 @@ def test_delete_activity_removes_it(db_session, refs):
     assert activity_service.get_activity(db_session, activity.id) is None
 
 
-def test_list_activities_filters_by_status(db_session, refs):
+def test_list_activities_filters_by_status(db_session, refs, admin_viewer):
     approved = _create(db_session, refs, name="A")
     _create(db_session, refs, name="B")
     approved.status = ReviewStatus.APPROVED
     db_session.commit()
 
-    result = activity_service.list_activities(db_session, ReviewStatus.APPROVED)
+    result = activity_service.list_activities(db_session, admin_viewer, ReviewStatus.APPROVED)
 
     assert [a.id for a in result] == [approved.id]
 
 
-def test_activities_by_type_returns_only_that_type_ordered_by_name(db_session, refs):
+def test_activities_by_type_returns_only_that_type_ordered_by_name(db_session, refs, admin_viewer):
     _create(db_session, refs, name="Beta")
     _create(db_session, refs, name="Alpha")
     activity_type_service.create_activity_type(
@@ -209,11 +235,44 @@ def test_activities_by_type_returns_only_that_type_ordered_by_name(db_session, r
     )
     _create(db_session, refs, name="Louvre", activity_type_code="MUSEUM")
 
-    result = activity_service.activities_by_type(db_session, "HIKE")
+    result = activity_service.activities_by_type(db_session, "HIKE", admin_viewer)
 
     assert [a.name for a in result] == ["Alpha", "Beta"]
 
 
-def test_activities_by_type_raises_when_type_is_missing(db_session):
+def test_activities_by_type_raises_when_type_is_missing(db_session, admin_viewer):
     with pytest.raises(LookupError, match="Activity Type"):
-        activity_service.activities_by_type(db_session, "MISSING")
+        activity_service.activities_by_type(db_session, "MISSING", admin_viewer)
+
+
+def _queries_to_read_activities(db_session, viewer) -> int:
+    """Count the SQL queries of listing the activities as the API returns them."""
+    engine = db_session.get_bind()
+    queries = []
+
+    def record(*args):
+        queries.append(args[2])
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        db_session.expire_all()  # forget what is loaded, as a new request would
+        for activity in activity_service.list_activities(db_session, viewer):
+            ActivityRead.model_validate(activity)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    return len(queries)
+
+
+def test_reading_activities_takes_the_same_queries_however_many_there_are(
+    db_session, insert_activity, admin_viewer
+):
+    insert_activity("A")
+    insert_activity("B")
+    db_session.commit()
+    with_two = _queries_to_read_activities(db_session, admin_viewer)
+
+    insert_activity("C")
+    insert_activity("D")
+    db_session.commit()
+
+    assert _queries_to_read_activities(db_session, admin_viewer) == with_two

@@ -5,6 +5,7 @@ import type { Column } from "@/components/DataTable/DataTable";
 import { EffortMeter } from "@/components/EffortMeter/EffortMeter";
 import type { EffortLevel } from "@/components/EffortMeter/EffortMeter";
 import { Field } from "@/components/Field/Field";
+import { toActivityType } from "@/lib/api/activities";
 import { usePackages } from "@/lib/api/packages";
 import { useRc2Report } from "@/lib/api/reports";
 import type { Rc2Filters, Rc2Row } from "@/lib/api/reports";
@@ -39,7 +40,11 @@ const COLUMNS: Column<Rc2Row>[] = [
   {
     key: "activity_type_code",
     label: "Tipo",
-    render: row => <Badge tone={row.activity_type_code}>{row.activity_type_name}</Badge>,
+    render: row => (
+      <Badge tone={toActivityType(row.activity_type_code) ?? "neutral"}>
+        {row.activity_type_name}
+      </Badge>
+    ),
     sortValue: row => row.activity_type_name,
     exportValue: row => row.activity_type_name,
   },

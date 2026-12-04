@@ -1,11 +1,19 @@
 """Tests for the report routes."""
 
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
+from app.models.assignment import Assignment
+from app.models.itinerary_composition import ItineraryComposition
+from app.models.membership import Membership
+from app.models.modification_request import ModificationRequest
+from app.models.travel_group import TravelGroup
+from app.models.visit import Visit
 from app.schemas.itinerary import ItineraryCreate
+from app.schemas.user import AdminCreate, TouristCreate
 from app.services import itinerary as itinerary_service
+from app.services import user as user_service
 
 
 def test_rc1_returns_rows_and_chart(client, create_itinerary, itinerary_owners):
@@ -483,3 +491,566 @@ def test_rc5_requires_authentication(anonymous_client):
     response = anonymous_client.get("/api/reports/rc5")
 
     assert response.status_code == 401
+
+
+@pytest.fixture
+def rc6_api_data(db_session, itinerary_owners, insert_activity):
+    """One itinerary with three tourists, one visit each and one modification request."""
+    package_id, guide_id = itinerary_owners["package_id"], itinerary_owners["guide_id"]
+    admin_id = user_service.create_user(
+        db_session,
+        AdminCreate(name="Chief", role="admin", email="chief@example.com", password="x"),
+    ).id
+    itinerary = itinerary_service.create_itinerary(
+        db_session,
+        ItineraryCreate(
+            creation_date=date(2026, 1, 1),
+            activity_count=1,
+            package_id=package_id,
+            guide_id=guide_id,
+        ),
+    )
+    activity = insert_activity("Museum")
+    db_session.add(
+        ItineraryComposition(
+            itinerary_id=itinerary.id,
+            activity_id=activity.id,
+            order=1,
+            day=1,
+            start_time=datetime(2026, 1, 1, 9).time(),
+        )
+    )
+    tourists = [
+        user_service.create_user(
+            db_session,
+            TouristCreate(
+                name=name,
+                role="tourist",
+                email=f"api-{name.lower()}@example.com",
+                password="x",
+                age=30,
+            ),
+        )
+        for name in ("Ada", "Bob", "Eve")
+    ]
+    assignment_date = date(2026, 3, 1)
+    for tourist in tourists:
+        db_session.add(
+            Assignment(
+                itinerary_id=itinerary.id,
+                tourist_id=tourist.id,
+                assignment_date=assignment_date,
+                admin_id=admin_id,
+            )
+        )
+        db_session.add(
+            Visit(
+                itinerary_id=itinerary.id,
+                tourist_id=tourist.id,
+                assignment_date=assignment_date,
+                activity_id=activity.id,
+                status="skipped" if tourist == tourists[2] else "done",
+                rating=None if tourist == tourists[2] else 4 if tourist == tourists[0] else 2,
+            )
+        )
+    group = TravelGroup(name="API Group", guide_id=guide_id)
+    db_session.add(group)
+    db_session.flush()
+    for tourist in tourists:
+        db_session.add(Membership(tourist_id=tourist.id, travel_group_id=group.id))
+    db_session.add(
+        ModificationRequest(
+            itinerary_id=itinerary.id,
+            tourist_id=tourists[0].id,
+            assignment_date=assignment_date,
+            guide_id=guide_id,
+            request_date=datetime(2026, 3, 2, 10),
+            description="Another route",
+        )
+    )
+    db_session.commit()
+    return {
+        "package_id": package_id,
+        "itinerary_id": itinerary.id,
+        "tourist_id": tourists[0].id,
+        "activity_id": activity.id,
+        "group_id": group.id,
+        "assignment_date": assignment_date,
+    }
+
+
+def test_rc6_returns_charts_tables_and_trend(client, rc6_api_data):
+    response = client.get("/api/reports/rc6")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["scatter"]) == 1
+    assert body["scatter"][0]["effort"] == "high"
+    assert body["scatter"][0]["rating"] == 3.0
+    assert body["package_chart"] == [
+        {
+            "package_id": rc6_api_data["package_id"],
+            "package_name": "Andes",
+            "low": None,
+            "medium": None,
+            "high": 3.0,
+        }
+    ]
+    assert body["effort_summary"][2]["visits"] == 3
+    assert body["abandonment"] == [
+        {
+            "id": f"{rc6_api_data['activity_id']}-{rc6_api_data['package_id']}",
+            "activity_id": rc6_api_data["activity_id"],
+            "activity_name": "Museum",
+            "effort": "high",
+            "package_id": rc6_api_data["package_id"],
+            "package_name": "Andes",
+            "guide_id": body["abandonment"][0]["guide_id"],
+            "guide_name": "Hugo",
+            "visits": 3,
+            "completed": 2,
+            "skipped": 1,
+            "abandonment": pytest.approx(100 / 3),
+            "rating": 3.0,
+        }
+    ]
+    assert body["requesters"] == [
+        {
+            "id": (
+                f"{rc6_api_data['tourist_id']}-{rc6_api_data['group_id']}-"
+                f"{rc6_api_data['package_id']}"
+            ),
+            "tourist_id": rc6_api_data["tourist_id"],
+            "tourist_name": "Ada",
+            "group_id": rc6_api_data["group_id"],
+            "group_name": "API Group",
+            "package_id": rc6_api_data["package_id"],
+            "package_name": "Andes",
+            "requests": 1,
+            "visits": 1,
+            "rated": 1,
+            "rating": 4.0,
+            "group_rating": 2.0,
+            "difference": 2.0,
+        }
+    ]
+    assert body["trend"] is None
+    assert body["summary"]["visits"] == 3
+    assert body["summary"]["requests"] == 1
+
+
+def test_rc6_trend_uses_the_chart_aliases(client, db_session, rc6_api_data, insert_activity):
+    activity = insert_activity("Walk")
+    activity.effort_level = 1
+    db_session.add(
+        ItineraryComposition(
+            itinerary_id=rc6_api_data["itinerary_id"],
+            activity_id=activity.id,
+            order=2,
+            day=2,
+            start_time=datetime(2026, 1, 1, 10).time(),
+        )
+    )
+    db_session.add(
+        Visit(
+            itinerary_id=rc6_api_data["itinerary_id"],
+            tourist_id=rc6_api_data["tourist_id"],
+            assignment_date=rc6_api_data["assignment_date"],
+            activity_id=activity.id,
+            status="done",
+            rating=5,
+        )
+    )
+    db_session.commit()
+
+    trend = client.get("/api/reports/rc6").json()["trend"]
+
+    assert set(trend) == {"slope", "intercept", "correlation", "from", "to"}
+    assert trend["from"][0] == 1 and trend["to"][0] == 3
+
+
+def test_rc6_applies_package_and_date_filters(client, rc6_api_data):
+    other = client.get("/api/reports/rc6", params={"package_id": rc6_api_data["package_id"] + 100})
+    out_of_range = client.get("/api/reports/rc6", params={"date_to": "2026-03-01"})
+    in_range = client.get(
+        "/api/reports/rc6", params={"date_from": "2026-03-01", "date_to": "2026-03-02"}
+    )
+
+    assert other.json()["summary"]["visits"] == 0
+    assert other.json()["requesters"] == []
+    assert out_of_range.json()["summary"]["requests"] == 0
+    assert in_range.json()["summary"]["visits"] == 3
+    assert in_range.json()["summary"]["requests"] == 1
+
+
+def test_rc6_accepts_sort_columns_and_rejects_unknown(client, rc6_api_data):
+    sorted_abandonment = client.get(
+        "/api/reports/rc6",
+        params={"abandonment_sort": "activity_name", "abandonment_order": "asc"},
+    )
+    sorted_requesters = client.get(
+        "/api/reports/rc6",
+        params={"requesters_sort": "difference", "requesters_order": "desc"},
+    )
+
+    assert sorted_abandonment.status_code == 200
+    assert sorted_requesters.status_code == 200
+    assert sorted_abandonment.json()["abandonment"][0]["activity_name"] == "Museum"
+    assert sorted_requesters.json()["requesters"][0]["tourist_name"] == "Ada"
+    assert client.get("/api/reports/rc6", params={"abandonment_sort": "nope"}).status_code == 422
+    assert client.get("/api/reports/rc6", params={"requesters_sort": "nope"}).status_code == 422
+
+
+def test_rc6_rejects_inverted_date_range(client):
+    response = client.get(
+        "/api/reports/rc6", params={"date_from": "2026-03-02", "date_to": "2026-03-01"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_rc6_is_available_to_the_operations_manager(client, as_user, rc6_api_data):
+    manager_id = _create_user(client, "operations_manager", "rc6-manager@example.com")
+
+    with as_user(manager_id):
+        response = client.get("/api/reports/rc6")
+
+    assert response.status_code == 200
+    assert response.json()["summary"]["visits"] == 3
+
+
+def test_rc6_is_forbidden_to_tourists(client, as_user, rc6_api_data):
+    tourist_id = _create_user(client, "tourist", "rc6-tourist@example.com", age=30)
+
+    with as_user(tourist_id):
+        response = client.get("/api/reports/rc6")
+
+    assert response.status_code == 403
+
+
+def test_rc6_requires_authentication(anonymous_client):
+    response = anonymous_client.get("/api/reports/rc6")
+
+    assert response.status_code == 401
+# Front-back contract of issue #306: the four reports answer with exactly these keys,
+# and effort bands are always the English low/medium/high.
+EFFORT_BANDS = {"low", "medium", "high"}
+
+
+def _assert_exact_keys(obj, expected: set[str]) -> None:
+    """Assert a JSON object carries exactly the expected keys, no more, no less."""
+    assert set(obj) == expected
+
+
+def test_rc1_response_contract_has_exact_keys(client, rc5_data):
+    response = client.get("/api/reports/rc1")
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_exact_keys(body, {"rows", "chart"})
+    for row in body["rows"]:
+        _assert_exact_keys(
+            row,
+            {
+                "id",
+                "package_id",
+                "package_name",
+                "guide_id",
+                "creator",
+                "creation_date",
+                "status",
+                "activity_count",
+                "proportion_types",
+                "proportion_categories",
+            },
+        )
+        for param in row["proportion_types"]:
+            _assert_exact_keys(param, {"activity_type_code", "activity_type_name", "value"})
+        for param in row["proportion_categories"]:
+            _assert_exact_keys(param, {"category_id", "category_name", "value"})
+    for point in body["chart"]:
+        _assert_exact_keys(point, {"guide_id", "creator", "status", "count"})
+
+
+def test_rc2_response_contract_has_exact_keys(client, rc2_data):
+    response = client.get("/api/reports/rc2")
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_exact_keys(body, {"rows", "chart", "summary"})
+    for row in body["rows"]:
+        _assert_exact_keys(
+            row,
+            {
+                "activity_id",
+                "activity_name",
+                "category_id",
+                "category_name",
+                "activity_type_code",
+                "activity_type_name",
+                "effort",
+                "uses",
+                "percentage",
+            },
+        )
+        assert row["effort"] in EFFORT_BANDS
+    for point in body["chart"]:
+        _assert_exact_keys(point, {"category_id", "category", "low", "medium", "high"})
+    _assert_exact_keys(
+        body["summary"],
+        {"final_itineraries", "distinct_activities", "total_uses", "high_effort_uses"},
+    )
+
+
+def test_rc4_response_contract_has_exact_keys(client, rc4_data):
+    response = client.get("/api/reports/rc4")
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_exact_keys(body, {"rows", "chart", "summary", "itineraries", "groups"})
+    for row in body["rows"]:
+        _assert_exact_keys(
+            row,
+            {
+                "id",
+                "activity_name",
+                "effort",
+                "visits",
+                "completed",
+                "rating",
+                "satisfaction",
+                "abandonment",
+            },
+        )
+        assert row["effort"] in EFFORT_BANDS
+    for point in body["chart"]:
+        _assert_exact_keys(point, {"effort", "label", "satisfaction", "abandonment"})
+        assert point["effort"] in EFFORT_BANDS
+    _assert_exact_keys(
+        body["summary"],
+        {
+            "visits",
+            "completed",
+            "skipped",
+            "rated",
+            "tourists",
+            "rating",
+            "satisfaction",
+            "abandonment",
+        },
+    )
+    for item in body["itineraries"]:
+        _assert_exact_keys(item, {"id", "package_name"})
+    for group in body["groups"]:
+        _assert_exact_keys(group, {"id", "name"})
+
+
+def test_rc5_response_contract_has_exact_keys(client, rc5_data):
+    response = client.get("/api/reports/rc5")
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_exact_keys(body, {"rows", "type_chart", "effort_chart", "summary"})
+    for row in body["rows"]:
+        _assert_exact_keys(
+            row,
+            {
+                "id",
+                "package_id",
+                "package_name",
+                "creation_date",
+                "status",
+                "assigned",
+                "activity_count",
+                "activity_types",
+                "proportion",
+                "covered_categories",
+                "package_categories",
+                "high_effort",
+                "criteria_met",
+                "criteria_total",
+                "balanced",
+            },
+        )
+        for value in row["activity_types"]:
+            _assert_exact_keys(value, {"activity_type_code", "activity_type_name", "count"})
+    for point in body["type_chart"]:
+        _assert_exact_keys(point, {"package_id", "package_name", "visita", "excursion", "taller"})
+    for point in body["effort_chart"]:
+        _assert_exact_keys(point, {"package_id", "package_name", "low", "medium", "high"})
+    _assert_exact_keys(
+        body["summary"],
+        {"itineraries", "packages", "activities", "balanced", "unbalanced", "high_effort"},
+    )
+
+
+def test_rc5_empty_response_keeps_the_contract_keys(client, rc5_data):
+    response = client.get("/api/reports/rc5", params={"set": "rejected"})
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_exact_keys(body, {"rows", "type_chart", "effort_chart", "summary"})
+    assert body["rows"] == []
+    assert body["type_chart"] == []
+    assert body["effort_chart"] == []
+    _assert_exact_keys(
+        body["summary"],
+        {"itineraries", "packages", "activities", "balanced", "unbalanced", "high_effort"},
+    )
+
+
+def test_rc3_returns_rows_chart_summary_and_reviewers(client, rc3_data):
+    response = client.get("/api/reports/rc3")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [row["reviewer_name"] for row in body["rows"]] == ["Marta", "Marta", "Rosa", "Rosa"]
+    assert body["rows"][0] == {
+        "key": f"{rc3_data['itineraries'][2]}-{rc3_data['manager_id']}-2026-03-05-rejected",
+        "itinerary_id": rc3_data["itineraries"][2],
+        "package_name": "Alps",
+        "guide_name": "Gil",
+        "reviewer_id": rc3_data["manager_id"],
+        "reviewer_name": "Marta",
+        "review_date": "2026-03-05",
+        "result": "rejected",
+        "observations": "Too long",
+    }
+    assert body["chart"] == [
+        {"month": "2026-01", "label": "ene 2026", "approved": 0, "returned": 0, "validated": 1},
+        {"month": "2026-02", "label": "feb 2026", "approved": 1, "returned": 1, "validated": 0},
+        {"month": "2026-03", "label": "mar 2026", "approved": 0, "returned": 1, "validated": 0},
+    ]
+    assert body["summary"] == {
+        "validations": 4,
+        "approved": 1,
+        "returned": 2,
+        "itineraries": 3,
+    }
+    assert body["reviewers"] == [
+        {"id": rc3_data["manager_id"], "name": "Marta"},
+        {"id": rc3_data["reviewer_id"], "name": "Rosa"},
+    ]
+
+
+def test_rc3_applies_reviewer_and_date_filters(client, rc3_data):
+    by_reviewer = client.get(
+        "/api/reports/rc3", params={"reviewer_id": rc3_data["reviewer_id"]}
+    )
+    in_range = client.get(
+        "/api/reports/rc3",
+        params={"date_from": "2026-02-01", "date_to": "2026-02-28"},
+    )
+    out_of_range = client.get("/api/reports/rc3", params={"date_to": "2025-12-31"})
+
+    assert len(by_reviewer.json()["rows"]) == 2
+    assert by_reviewer.json()["summary"]["itineraries"] == 2
+    assert [(row["reviewer_name"], row["review_date"]) for row in in_range.json()["rows"]] == [
+        ("Marta", "2026-02-20"),
+        ("Rosa", "2026-02-10"),
+    ]
+    assert out_of_range.json()["rows"] == []
+    assert out_of_range.json()["chart"] == []
+    assert out_of_range.json()["reviewers"] == [
+        {"id": rc3_data["manager_id"], "name": "Marta"},
+        {"id": rc3_data["reviewer_id"], "name": "Rosa"},
+    ]
+
+
+def test_rc3_accepts_sort_column_and_order(client, rc3_data):
+    by_package = client.get(
+        "/api/reports/rc3", params={"sort": "package_name", "order": "asc"}
+    )
+    by_result = client.get("/api/reports/rc3", params={"sort": "result", "order": "asc"})
+
+    assert [row["package_name"] for row in by_package.json()["rows"]] == [
+        "Alps",
+        "Andes",
+        "Andes",
+        "Andes",
+    ]
+    assert [row["result"] for row in by_result.json()["rows"]] == [
+        "approved",
+        "rejected",
+        "rejected",
+        "validated",
+    ]
+
+
+def test_rc3_rejects_unknown_sort_column(client):
+    response = client.get("/api/reports/rc3", params={"sort": "password"})
+
+    assert response.status_code == 422
+
+
+def test_rc3_rejects_inverted_date_range(client):
+    response = client.get(
+        "/api/reports/rc3", params={"date_from": "2026-02-01", "date_to": "2026-01-01"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_rc3_is_available_to_the_operations_manager(client, as_user, rc3_data):
+    with as_user(rc3_data["manager_id"]):
+        response = client.get("/api/reports/rc3")
+
+    assert response.status_code == 200
+    assert len(response.json()["rows"]) == 4
+
+
+def test_rc3_is_forbidden_to_tourists(client, as_user, rc3_data):
+    tourist_id = _create_user(client, "tourist", "ada@example.com", age=30)
+
+    with as_user(tourist_id):
+        response = client.get("/api/reports/rc3")
+
+    assert response.status_code == 403
+
+
+def test_rc3_requires_authentication(anonymous_client):
+    response = anonymous_client.get("/api/reports/rc3")
+
+    assert response.status_code == 401
+
+
+def test_rc3_empty_response_keeps_the_contract_keys(client):
+    response = client.get("/api/reports/rc3")
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_exact_keys(body, {"rows", "chart", "summary", "reviewers"})
+    assert body["rows"] == []
+    assert body["chart"] == []
+    assert body["reviewers"] == []
+    _assert_exact_keys(body["summary"], {"validations", "approved", "returned", "itineraries"})
+
+
+def test_rc3_response_contract_has_exact_keys(client, rc3_data):
+    response = client.get("/api/reports/rc3")
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_exact_keys(body, {"rows", "chart", "summary", "reviewers"})
+    for row in body["rows"]:
+        _assert_exact_keys(
+            row,
+            {
+                "key",
+                "itinerary_id",
+                "package_name",
+                "guide_name",
+                "reviewer_id",
+                "reviewer_name",
+                "review_date",
+                "result",
+                "observations",
+            },
+        )
+    for point in body["chart"]:
+        _assert_exact_keys(
+            point, {"month", "label", "approved", "returned", "validated"}
+        )
+    _assert_exact_keys(body["summary"], {"validations", "approved", "returned", "itineraries"})
+    for reviewer in body["reviewers"]:
+        _assert_exact_keys(reviewer, {"id", "name"})

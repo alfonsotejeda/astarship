@@ -13,11 +13,16 @@ from app.schemas.report import (
     Rc1SortColumn,
     Rc2Report,
     Rc2SortColumn,
+    Rc3Report,
+    Rc3SortColumn,
     Rc4Report,
     Rc4SortColumn,
     Rc5Report,
     Rc5Set,
     Rc5SortColumn,
+    Rc6AbandonmentSortColumn,
+    Rc6Report,
+    Rc6RequesterSortColumn,
     SortOrder,
 )
 from app.services import report as report_service
@@ -75,6 +80,28 @@ def rc2_most_used_activities(
 
 
 @router.get(
+    "/rc3",
+    response_model=Rc3Report,
+    dependencies=[
+        Depends(require_role(UserRole.ADMIN, UserRole.OPERATIONS_MANAGER, UserRole.GUIDE))
+    ],
+)
+def rc3_reviewed_itineraries(
+    reviewer_id: int | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    sort: Rc3SortColumn = Rc3SortColumn.REVIEW_DATE,
+    order: SortOrder = SortOrder.DESC,
+    db: Session = Depends(get_db),
+) -> Rc3Report:
+    """RC-3: itineraries reviewed by a guide or manager, with date, result and observations."""
+    _check_date_range(date_from, date_to)
+    return report_service.rc3_reviewed_itineraries(
+        db, reviewer_id, date_from, date_to, sort, order
+    )
+
+
+@router.get(
     "/rc4",
     response_model=Rc4Report,
     dependencies=[
@@ -110,3 +137,34 @@ def rc5_compare_packages(
     """RC-5: compare itineraries of different packages against their parametrization."""
     _check_date_range(date_from, date_to)
     return report_service.rc5_compare_packages(db, set, date_from, date_to, sort, order)
+
+
+@router.get(
+    "/rc6",
+    response_model=Rc6Report,
+    dependencies=[
+        Depends(require_role(UserRole.ADMIN, UserRole.OPERATIONS_MANAGER, UserRole.GUIDE))
+    ],
+)
+def rc6_effort_and_rating(
+    package_id: int | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    abandonment_sort: Rc6AbandonmentSortColumn = Rc6AbandonmentSortColumn.ABANDONMENT,
+    abandonment_order: SortOrder = SortOrder.DESC,
+    requesters_sort: Rc6RequesterSortColumn = Rc6RequesterSortColumn.TOURIST,
+    requesters_order: SortOrder = SortOrder.ASC,
+    db: Session = Depends(get_db),
+) -> Rc6Report:
+    """RC-6: effort ↔ rating correlation, top abandoned activities and requesters."""
+    _check_date_range(date_from, date_to)
+    return report_service.rc6_effort_and_rating(
+        db,
+        package_id,
+        date_from,
+        date_to,
+        abandonment_sort,
+        abandonment_order,
+        requesters_sort,
+        requesters_order,
+    )
