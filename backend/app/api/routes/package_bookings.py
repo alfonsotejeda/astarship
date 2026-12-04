@@ -29,8 +29,18 @@ def _require_tourist_row(db: Session, user: User) -> None:
 
 
 def _validate_preferred_itinerary(db: Session, package_id: int, itinerary_id: int) -> None:
+    """Check the preferred itinerary exists, belongs to the package and is approved.
+
+    A missing itinerary is a 404 for both roles; one that exists but does not
+    fit the booking is a 422.
+    """
     itinerary = db.get(Itinerary, itinerary_id)
-    if itinerary is None or itinerary.package_id != package_id:
+    if itinerary is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail="Itinerary not found",
+        )
+    if itinerary.package_id != package_id:
         raise HTTPException(
             status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="El itinerario preferido no es de este paquete.",
