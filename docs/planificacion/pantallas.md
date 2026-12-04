@@ -345,8 +345,9 @@ Siguen la convención actual de la API (recursos en inglés y en plural, como `/
 | Package validations | `POST /packages/{id}/validations` `{result, observations}` · `GET /packages/{id}/validations` | P-17, P-29 |
 | Travel groups | CRUD `/travel-groups` · `GET /travel-groups/{id}/members` | P-19, P-20 |
 | Bookings | `POST /packages/{id}/bookings` (el admin con `{tourist_id}`; el turista con `{requested_start_date, preferred_itinerary_id}`) · `PATCH /packages/{id}/bookings/{tourist_id}` `{status: cancelled}` (turista) o `{status: rejected, rejection_reason}` (admin) · `DELETE /packages/{id}/bookings/{tourist_id}` (admin) · `GET /me/bookings` · `GET /bookings?status=pending` (admin). Asignar el itinerario (`POST /itineraries/{id}/assignments`) pasa la reserva a `assigned` | P-19, P-20, CatalogPage, P-13 |
-| Itineraries | `GET /itineraries?package&creator&status` · `GET /itineraries/{id}` (días, parámetros, criterios) · `POST /itineraries/generate` (vista previa) · `POST /itineraries` · `POST /itineraries/{id}/submit` | P-03–P-05, P-08, P-10 |
+| Itineraries | `GET /itineraries?package&creator&status` · `GET /itineraries/{id}` (días, parámetros, criterios) · `GET /itineraries/review-queue` (cola por rol) · `POST /itineraries/generate` (vista previa) · `POST /itineraries` · `POST /itineraries/{id}/submit` | P-03–P-05, P-08, P-10 |
 | Validations | `POST /itineraries/{id}/validations` `{result, observations}` · `GET /itineraries/{id}/validations` | P-09 |
+| Reviews | `GET /reviews?reviewer=me&days` (historial de decisiones del revisor; la cola pendiente sigue en `/itineraries/review-queue`) | P-08, P-09 |
 | Assignments | `POST /itineraries/{id}/assignments` `{user_ids}` (409 si hay asignación doble) · `GET /me/assignments` · `PATCH /assignments/{itinerary_id}/{user_id}` `{rating, comment}` | P-13, P-14, P-20 |
 | Today | `GET /me/today` (cacheado en Redis, RNF-01) | P-12 |
 | Visits | `PUT /assignments/{itinerary_id}/{user_id}/visits/{activity_id}` `{status, rating, comment}` | P-12, P-14 |
@@ -356,6 +357,24 @@ Siguen la convención actual de la API (recursos en inglés y en plural, como `/
 
 El PDF se genera en el cliente con los datos ya cargados, así sale exactamente lo que se
 ve, en el orden elegido.
+
+### Contrato de envío a revisión y cola (RF-19/RF-21, issue #314)
+
+`POST /itineraries/{id}/submit` fija `submitted_date` y mantiene el estado `pending`.
+No se añade un quinto estado `in_review`: #51 y RF-21 definen el ciclo
+`pending → validated → approved|rejected`, y el frontend ya representa el envío con
+`submitted_date` sobre un itinerario `pending`. Así, la cola del guía con `CanValidate`
+sigue siendo `GET /itineraries/review-queue` (pending ya enviados de otros guías), y la
+del jefe de operaciones son los itinerarios `validated`.
+
+`GET /reviews?reviewer=me&days=` es el **historial de decisiones ya tomadas** por el
+revisor (validaciones y aprobaciones), que es lo que consume la pestaña «Revisados por
+ti». No sustituye a la cola de trabajo: un itinerario enviado aparece en
+`/itineraries/review-queue` cuando pasa a `validated`.
+
+Solo puede enviar a revisión el guía que generó el itinerario o un guía autorizado con
+`can_generate` en el paquete (RN-02). No se puede enviar un itinerario ya validado,
+aprobado, rechazado o enviado anteriormente.
 
 ### Contrato canónico de los reportes (front-back, issue #306)
 

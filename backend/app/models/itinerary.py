@@ -21,6 +21,7 @@ class Itinerary(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     creation_date: Mapped[date]
+    submitted_date: Mapped[date | None] = mapped_column(nullable=True)
 
     status: Mapped[ItineraryStatus] = mapped_column(
         status_enum(ItineraryStatus), default=ItineraryStatus.PENDING

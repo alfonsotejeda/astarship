@@ -29,6 +29,7 @@ from app.api.routes import (
     proportion_type,
     rating,
     report,
+    review,
     tourist,
     travel_group,
     user,
@@ -65,6 +66,7 @@ api_router.include_router(authorization.router, dependencies=authenticated)
 api_router.include_router(attraction.router, dependencies=authenticated)
 api_router.include_router(itinerary_validation.router, dependencies=authenticated)
 api_router.include_router(itinerary_approval.router, dependencies=authenticated)
+api_router.include_router(review.router, dependencies=authenticated)
 api_router.include_router(report.router, dependencies=authenticated)
 api_router.include_router(visit.router, dependencies=authenticated)
 api_router.include_router(rating.router, dependencies=authenticated)
