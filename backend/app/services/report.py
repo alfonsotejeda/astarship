@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 from datetime import date, time
 
 from sqlalchemy import Select, and_, case, distinct, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.models.activity import Activity
 from app.models.activity_type import ActivityType
@@ -12,12 +12,14 @@ from app.models.assignment import Assignment
 from app.models.category import Category
 from app.models.coverage import Coverage
 from app.models.itinerary import Itinerary
+from app.models.itinerary_approval import ItineraryApproval
 from app.models.itinerary_composition import ItineraryComposition
+from app.models.itinerary_validation import ItineraryValidation
 from app.models.membership import Membership
 from app.models.package import Package
 from app.models.proportion_category import ProportionCategory
 from app.models.proportion_type import ProportionType
-from app.models.status import ItineraryStatus
+from app.models.status import ApprovalResult, ItineraryStatus
 from app.models.travel_group import TravelGroup
 from app.models.user.user import User
 from app.models.visit import Visit
@@ -34,6 +36,12 @@ from app.schemas.report import (
     Rc2Row,
     Rc2SortColumn,
     Rc2Summary,
+    Rc3ChartPoint,
+    Rc3Report,
+    Rc3Reviewer,
+    Rc3Row,
+    Rc3SortColumn,
+    Rc3Summary,
     Rc4ChartPoint,
     Rc4Group,
     Rc4Itinerary,
@@ -324,6 +332,207 @@ def rc2_most_used_activities(
         high_effort_uses=sum(row.uses for row in rows if row.effort is EffortLevel.HIGH),
     )
     return Rc2Report(rows=rows, chart=chart, summary=summary)
+
+
+_RC3_MONTHS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+
+def _rc3_month_label(month: str) -> str:
+    """Turn a YYYY-MM month into the label shown under each chart bar."""
+    year, number = month.split("-")
+    return f"{_RC3_MONTHS[int(number) - 1]} {year}"
+
+
+def _rc3_sort_key(sort: Rc3SortColumn, row: Rc3Row):
+    """Return the comparable value of a row for the requested sort column."""
+    if sort is Rc3SortColumn.PACKAGE:
+        return row.package_name.casefold()
+    if sort is Rc3SortColumn.GUIDE:
+        return row.guide_name.casefold()
+    if sort is Rc3SortColumn.REVIEWER:
+        return row.reviewer_name.casefold()
+    if sort is Rc3SortColumn.RESULT:
+        return row.result.value
+    if sort is Rc3SortColumn.OBSERVATIONS:
+        return (row.observations or "").casefold()
+    return getattr(row, sort.value)
+
+
+def _rc3_review_rows(
+    db: Session,
+    reviewer_id: int | None,
+    date_from: date | None,
+    date_to: date | None,
+) -> list[Rc3Row]:
+    """Read the guide validations and manager approvals that match the filters."""
+    creator = aliased(User)
+    reviewer = aliased(User)
+    rows: list[Rc3Row] = []
+
+    validations = (
+        select(
+            ItineraryValidation.itinerary_id,
+            ItineraryValidation.validation_date,
+            ItineraryValidation.observations,
+            ItineraryValidation.guide_id,
+            Package.name,
+            creator.name,
+            reviewer.name,
+            ItineraryValidation.result,
+        )
+        .join(Itinerary, Itinerary.id == ItineraryValidation.itinerary_id)
+        .join(Package, Package.id == Itinerary.package_id)
+        .join(creator, creator.id == Itinerary.guide_id)
+        .join(reviewer, reviewer.id == ItineraryValidation.guide_id)
+    )
+    if reviewer_id is not None:
+        validations = validations.where(ItineraryValidation.guide_id == reviewer_id)
+    if date_from is not None:
+        validations = validations.where(func.date(ItineraryValidation.validation_date) >= date_from)
+    if date_to is not None:
+        validations = validations.where(func.date(ItineraryValidation.validation_date) <= date_to)
+    for (
+        itinerary_id,
+        review_date,
+        observations,
+        reviewer_id_value,
+        package_name,
+        guide_name,
+        reviewer_name,
+        result,
+    ) in db.execute(validations):
+        status = ItineraryStatus.VALIDATED if result else ItineraryStatus.REJECTED
+        day = review_date.date()
+        rows.append(
+            Rc3Row(
+                key=f"{itinerary_id}-{reviewer_id_value}-{day.isoformat()}-{status.value}",
+                itinerary_id=itinerary_id,
+                package_name=package_name,
+                guide_name=guide_name,
+                reviewer_id=reviewer_id_value,
+                reviewer_name=reviewer_name,
+                review_date=day,
+                result=status,
+                observations=observations,
+            )
+        )
+
+    approvals = (
+        select(
+            ItineraryApproval.itinerary_id,
+            ItineraryApproval.approval_date,
+            ItineraryApproval.observations,
+            ItineraryApproval.manager_id,
+            Package.name,
+            creator.name,
+            reviewer.name,
+            ItineraryApproval.result,
+        )
+        .join(Itinerary, Itinerary.id == ItineraryApproval.itinerary_id)
+        .join(Package, Package.id == Itinerary.package_id)
+        .join(creator, creator.id == Itinerary.guide_id)
+        .join(reviewer, reviewer.id == ItineraryApproval.manager_id)
+    )
+    if reviewer_id is not None:
+        approvals = approvals.where(ItineraryApproval.manager_id == reviewer_id)
+    if date_from is not None:
+        approvals = approvals.where(func.date(ItineraryApproval.approval_date) >= date_from)
+    if date_to is not None:
+        approvals = approvals.where(func.date(ItineraryApproval.approval_date) <= date_to)
+    for (
+        itinerary_id,
+        review_date,
+        observations,
+        reviewer_id_value,
+        package_name,
+        guide_name,
+        reviewer_name,
+        result,
+    ) in db.execute(approvals):
+        status = (
+            ItineraryStatus.APPROVED
+            if result is ApprovalResult.APPROVED
+            else ItineraryStatus.REJECTED
+        )
+        day = review_date.date()
+        rows.append(
+            Rc3Row(
+                key=f"{itinerary_id}-{reviewer_id_value}-{day.isoformat()}-{status.value}",
+                itinerary_id=itinerary_id,
+                package_name=package_name,
+                guide_name=guide_name,
+                reviewer_id=reviewer_id_value,
+                reviewer_name=reviewer_name,
+                review_date=day,
+                result=status,
+                observations=observations,
+            )
+        )
+
+    return rows
+
+
+def _rc3_reviewer_options(db: Session) -> list[Rc3Reviewer]:
+    """Return every guide and manager that has made a review, sorted by name."""
+    reviewer_ids = set(db.scalars(select(ItineraryValidation.guide_id).distinct()))
+    reviewer_ids.update(db.scalars(select(ItineraryApproval.manager_id).distinct()))
+    if not reviewer_ids:
+        return []
+    statement = (
+        select(User.id, User.name)
+        .where(User.id.in_(reviewer_ids))
+        .order_by(func.lower(User.name), User.id)
+    )
+    return [Rc3Reviewer(id=user_id, name=name) for user_id, name in db.execute(statement)]
+
+
+def rc3_reviewed_itineraries(
+    db: Session,
+    reviewer_id: int | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    sort: Rc3SortColumn = Rc3SortColumn.REVIEW_DATE,
+    order: SortOrder = SortOrder.DESC,
+) -> Rc3Report:
+    """RC-3: itineraries reviewed by a guide or manager, with date, result and observations."""
+    rows = _rc3_review_rows(db, reviewer_id, date_from, date_to)
+    # Itinerary and reviewer stay ascending tiebreakers whatever direction was requested.
+    rows.sort(key=lambda row: (row.itinerary_id, row.reviewer_id, row.key))
+    rows.sort(key=lambda row: _rc3_sort_key(sort, row), reverse=order is SortOrder.DESC)
+
+    by_month: dict[str, Rc3ChartPoint] = {}
+    for row in rows:
+        month = row.review_date.strftime("%Y-%m")
+        point = by_month.get(month)
+        if point is None:
+            point = Rc3ChartPoint(
+                month=month,
+                label=_rc3_month_label(month),
+                approved=0,
+                returned=0,
+                validated=0,
+            )
+            by_month[month] = point
+        if row.result is ItineraryStatus.APPROVED:
+            point.approved += 1
+        elif row.result is ItineraryStatus.REJECTED:
+            point.returned += 1
+        else:
+            point.validated += 1
+    chart = sorted(by_month.values(), key=lambda point: point.month)
+
+    summary = Rc3Summary(
+        validations=len(rows),
+        approved=sum(row.result is ItineraryStatus.APPROVED for row in rows),
+        returned=sum(row.result is ItineraryStatus.REJECTED for row in rows),
+        itineraries=len({row.itinerary_id for row in rows}),
+    )
+    return Rc3Report(
+        rows=rows,
+        chart=chart,
+        summary=summary,
+        reviewers=_rc3_reviewer_options(db),
+    )
 
 
 _EFFORT_LABELS = {
