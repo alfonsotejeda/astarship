@@ -16,7 +16,7 @@ import { useAttraction, useAttractions, useDeleteAttraction, useSaveAttraction }
 import type { AttractionDetail as Detail, AttractionForm } from "@/lib/api/attractions";
 import { useCategories } from "@/lib/api/catalogs";
 import { ApiError } from "@/lib/api/client";
-import { attractionPoint, TRAVEL_MODE_LABEL } from "@/lib/attraction";
+import { attractionPoint, costText, TRAVEL_MODE_LABEL } from "@/lib/attraction";
 import { formatDistance } from "@/lib/format";
 import { AttractionDrawer } from "./AttractionDrawer";
 
@@ -56,10 +56,6 @@ export function AttractionDetail({ id }: { id: number }) {
   }
 
   return <DetailContent attraction={attraction.data} />;
-}
-
-function costText(cost: number) {
-  return cost === 0 ? "sin coste" : `${cost} USD`;
 }
 
 function DetailContent({ attraction }: { attraction: Detail }) {

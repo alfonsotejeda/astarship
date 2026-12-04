@@ -23,6 +23,23 @@ export interface AttractionConnection {
   mode: TravelMode;
 }
 
+// A route over the network with its totals (RF-33); the legs add up to them exactly
+export interface AttractionRoute {
+  minutes: number;
+  cost: number;
+  meters: number;
+  // Each leg arrives at the next attraction of the route
+  legs: AttractionConnection[];
+}
+
+// An activity that can replace one that can't take place, and how to get there (RF-33)
+export interface AttractionAlternative {
+  activity: Activity;
+  quickest: AttractionRoute;
+  // null when, going the cheapest way, the group runs out of time
+  cheapest: AttractionRoute | null;
+}
+
 export interface AttractionDetail extends Attraction {
   activities: Activity[];
   connections: AttractionConnection[];
@@ -41,6 +58,13 @@ export function getAttractions() {
 
 export function getAttraction(id: number) {
   return request<AttractionDetail>(`/attractions/${id}`);
+}
+
+// RF-33: the group is at the attraction and has `minutes` to travel to an alternative and do it.
+// An empty list means there is none, which is not an error.
+export function getAlternatives(attractionId: number, activityId: number, minutes: number) {
+  const query = new URLSearchParams({ activity_id: String(activityId), minutes: String(minutes) });
+  return request<AttractionAlternative[]>(`/attractions/${attractionId}/alternatives?${query}`);
 }
 
 // RF-01: guides register them
@@ -64,6 +88,15 @@ export function useAttractions() {
 
 export function useAttraction(id: number) {
   return useQuery({ queryKey: ["attractions", id], queryFn: () => getAttraction(id) });
+}
+
+// Only asks once the guide has typed a window the API accepts (minutes >= 1)
+export function useAlternatives(attractionId: number, activityId: number | null, minutes: number | null) {
+  return useQuery({
+    queryKey: ["attractions", attractionId, "alternatives", activityId, minutes],
+    queryFn: () => getAlternatives(attractionId, activityId as number, minutes as number),
+    enabled: activityId !== null && minutes !== null && minutes >= 1,
+  });
 }
 
 export function useSaveAttraction() {

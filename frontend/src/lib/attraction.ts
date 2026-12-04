@@ -2,6 +2,7 @@ import type { MapPoint } from "@/components/AttractionMap/AttractionMap";
 import type { Attraction, AttractionForm } from "@/lib/api/attractions";
 import type { ItineraryStop } from "@/lib/api/itineraries";
 import type { TravelMode } from "@/lib/api/trips";
+import { formatDecimal } from "@/lib/format";
 
 // The form keeps what the user types; it becomes numbers when saved
 export type AttractionDraft = { name: string; address: string; latitude: string; longitude: string };
@@ -74,6 +75,11 @@ export function stopPoints(stops: ItineraryStop[], attractions: Attraction[], cu
       },
     ];
   });
+}
+
+// A free leg is the normal case when walking, so it is worth naming instead of showing "0 USD"
+export function costText(cost: number) {
+  return cost === 0 ? "gratis" : `${formatDecimal(cost, 2)} USD`;
 }
 
 export function attractionsText(count: number) {
