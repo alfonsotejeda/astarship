@@ -34,7 +34,10 @@ def get_modification_request(
     request_date: datetime
 ) -> ModificationRequest | None:
     """Return a modification request by its key, or None if it doesn't exist."""
-    return db.get(ModificationRequest, (itinerary_id, tourist_id, assignment_date, guide_id,  request_date))
+    return db.get(
+        ModificationRequest,
+        (itinerary_id, tourist_id, assignment_date, guide_id, request_date),
+    )
 
 
 def default_guide_id(db: Session, tourist_id: int) -> int | None:

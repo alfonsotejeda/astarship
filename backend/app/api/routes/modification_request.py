@@ -22,14 +22,24 @@ from app.services import user as user_service
 router = APIRouter(tags=["modification requests"])
 
 
-def _ensure_assignment_exists(db: Session, itinerary_id: int, tourist_id: int, assignment_date: date) -> None:
+def _ensure_assignment_exists(
+    db: Session,
+    itinerary_id: int,
+    tourist_id: int,
+    assignment_date: date,
+) -> None:
     """Raise a 404 if the assignment doesn't exist."""
     if assignment_service.get_assignment(db, itinerary_id, tourist_id, assignment_date) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
 
 
 def _get_modification_request_or_404(
-    db: Session, itinerary_id: int, tourist_id: int, assignment_date: date, guide_id: int, request_date: datetime
+    db: Session,
+    itinerary_id: int,
+    tourist_id: int,
+    assignment_date: date,
+    guide_id: int,
+    request_date: datetime,
 ) -> ModificationRequest:
     """Return the modification request or raise a 404."""
     modification_request = modification_request_service.get_modification_request(
@@ -51,7 +61,9 @@ def list_modification_requests(
 ) -> list[ModificationRequestRead]:
     """List the modification requests of an assignment."""
     _ensure_assignment_exists(db, itinerary_id, tourist_id, assignment_date)
-    return modification_request_service.list_modification_requests(db, itinerary_id, tourist_id, assignment_date)
+    return modification_request_service.list_modification_requests(
+        db, itinerary_id, tourist_id, assignment_date
+    )
 
 
 @router.get("/users/{guide_id}/modification-requests", response_model=list[ModificationRequestRead])
@@ -95,8 +107,10 @@ def create_modification_request(
         ) 
         is not None
     ):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Modification request already exists"
-    )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Modification request already exists",
+        )
     return modification_request_service.create_modification_request(
         db, itinerary_id, tourist_id, guide_id, data
     )
