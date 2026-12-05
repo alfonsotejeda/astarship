@@ -5,27 +5,10 @@ from dataclasses import dataclass
 from datetime import date, time
 from math import sqrt
 
-from sqlalchemy import Select, and_, case, distinct, func, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
-from app.models.activity import Activity
-from app.models.activity_type import ActivityType
-from app.models.assignment import Assignment
-from app.models.category import Category
-from app.models.coverage import Coverage
-from app.models.itinerary import Itinerary
-from app.models.itinerary_approval import ItineraryApproval
-from app.models.itinerary_composition import ItineraryComposition
-from app.models.itinerary_validation import ItineraryValidation
-from app.models.membership import Membership
-from app.models.modification_request import ModificationRequest
-from app.models.package import Package
-from app.models.proportion_category import ProportionCategory
-from app.models.proportion_type import ProportionType
 from app.models.status import ApprovalResult, ItineraryStatus
-from app.models.travel_group import TravelGroup
-from app.models.user.user import User
-from app.models.visit import Visit
+from app.repositories.report import ReportRepository
 from app.schemas.report import (
     EffortLevel,
     Rc1CategoryParam,
@@ -74,79 +57,6 @@ from app.schemas.report import (
 )
 
 
-def _rc1_sort_column(sort: Rc1SortColumn):
-    """Return the column the RC-1 rows are sorted by."""
-    columns = {
-        Rc1SortColumn.ID: Itinerary.id,
-        Rc1SortColumn.PACKAGE: Package.name,
-        Rc1SortColumn.CREATOR: User.name,
-        Rc1SortColumn.CREATION_DATE: Itinerary.creation_date,
-        Rc1SortColumn.STATUS: Itinerary.status,
-        Rc1SortColumn.ACTIVITY_COUNT: Itinerary.activity_count,
-    }
-    return columns[sort]
-
-
-def _rc1_filter(
-    statement: Select,
-    package_id: int | None,
-    date_from: date | None,
-    date_to: date | None,
-) -> Select:
-    """Restrict an RC-1 query to a package and a creation date range."""
-    if package_id is not None:
-        statement = statement.where(Itinerary.package_id == package_id)
-    if date_from is not None:
-        statement = statement.where(Itinerary.creation_date >= date_from)
-    if date_to is not None:
-        statement = statement.where(Itinerary.creation_date <= date_to)
-    return statement
-
-
-def _rc1_type_params(db: Session, itinerary_ids: list[int]) -> dict[int, list[Rc1TypeParam]]:
-    """Return the activity type proportions of each itinerary, by itinerary id."""
-    statement = (
-        select(
-            ProportionType.itinerary_id,
-            ProportionType.activity_type_code,
-            ActivityType.name,
-            ProportionType.value,
-        )
-        .join(ActivityType, ActivityType.code == ProportionType.activity_type_code)
-        .where(ProportionType.itinerary_id.in_(itinerary_ids))
-        .order_by(ProportionType.activity_type_code)
-    )
-    params = defaultdict(list)
-    for itinerary_id, code, name, value in db.execute(statement):
-        params[itinerary_id].append(
-            Rc1TypeParam(activity_type_code=code, activity_type_name=name, value=value)
-        )
-    return params
-
-
-def _rc1_category_params(
-    db: Session, itinerary_ids: list[int]
-) -> dict[int, list[Rc1CategoryParam]]:
-    """Return the category proportions of each itinerary, by itinerary id."""
-    statement = (
-        select(
-            ProportionCategory.itinerary_id,
-            ProportionCategory.category_id,
-            Category.name,
-            ProportionCategory.value,
-        )
-        .join(Category, Category.id == ProportionCategory.category_id)
-        .where(ProportionCategory.itinerary_id.in_(itinerary_ids))
-        .order_by(Category.name)
-    )
-    params = defaultdict(list)
-    for itinerary_id, category_id, name, value in db.execute(statement):
-        params[itinerary_id].append(
-            Rc1CategoryParam(category_id=category_id, category_name=name, value=value)
-        )
-    return params
-
-
 def rc1_generated_itineraries(
     db: Session,
     package_id: int | None = None,
@@ -156,20 +66,22 @@ def rc1_generated_itineraries(
     order: SortOrder = SortOrder.DESC,
 ) -> Rc1Report:
     """RC-1: generated itineraries with creator, date and parameters, plus the chart data."""
-    column = _rc1_sort_column(sort)
-    rows_statement = _rc1_filter(
-        select(Itinerary, Package.name, User.name)
-        .join(Package, Package.id == Itinerary.package_id)
-        .join(User, User.id == Itinerary.guide_id),
-        package_id,
-        date_from,
-        date_to,
-    ).order_by(column.asc() if order is SortOrder.ASC else column.desc(), Itinerary.id)
-    results = db.execute(rows_statement).all()
+    repository = ReportRepository(db)
+    results = repository.list_itineraries(package_id, date_from, date_to, sort, order)
 
     itinerary_ids = [itinerary.id for itinerary, _, _ in results]
-    type_params = _rc1_type_params(db, itinerary_ids)
-    category_params = _rc1_category_params(db, itinerary_ids)
+    type_params: dict[int, list[Rc1TypeParam]] = defaultdict(list)
+    for itinerary_id, code, name, value in repository.list_rc1_type_params(itinerary_ids):
+        type_params[itinerary_id].append(
+            Rc1TypeParam(activity_type_code=code, activity_type_name=name, value=value)
+        )
+    category_params: dict[int, list[Rc1CategoryParam]] = defaultdict(list)
+    for itinerary_id, category_id, name, value in repository.list_rc1_category_params(
+        itinerary_ids
+    ):
+        category_params[itinerary_id].append(
+            Rc1CategoryParam(category_id=category_id, category_name=name, value=value)
+        )
     rows = [
         Rc1Row(
             id=itinerary.id,
@@ -186,18 +98,11 @@ def rc1_generated_itineraries(
         for itinerary, package_name, creator in results
     ]
 
-    chart_statement = _rc1_filter(
-        select(Itinerary.guide_id, User.name, Itinerary.status, func.count(Itinerary.id))
-        .join(User, User.id == Itinerary.guide_id)
-        .group_by(Itinerary.guide_id, User.name, Itinerary.status)
-        .order_by(User.name, Itinerary.guide_id, Itinerary.status),
-        package_id,
-        date_from,
-        date_to,
-    )
     chart = [
         Rc1ChartPoint(guide_id=guide_id, creator=creator, status=status, count=count)
-        for guide_id, creator, status, count in db.execute(chart_statement)
+        for guide_id, creator, status, count in repository.list_rc1_chart(
+            package_id, date_from, date_to
+        )
     ]
     return Rc1Report(rows=rows, chart=chart)
 
@@ -211,46 +116,6 @@ def _effort_level(level: int) -> EffortLevel:
     return EffortLevel.HIGH
 
 
-def _rc2_sort_column(sort: Rc2SortColumn):
-    """Return the expression the RC-2 rows are sorted by."""
-    uses = func.count(ItineraryComposition.itinerary_id)
-    effort_band = case(
-        (Activity.effort_level <= 1, 1),
-        (Activity.effort_level == 2, 2),
-        else_=3,
-    )
-    columns = {
-        Rc2SortColumn.ACTIVITY_ID: Activity.id,
-        Rc2SortColumn.ACTIVITY_NAME: Activity.name,
-        Rc2SortColumn.CATEGORY_ID: Category.id,
-        Rc2SortColumn.CATEGORY: Category.name,
-        Rc2SortColumn.ACTIVITY_TYPE_CODE: ActivityType.code,
-        Rc2SortColumn.ACTIVITY_TYPE: ActivityType.name,
-        Rc2SortColumn.EFFORT: effort_band,
-        Rc2SortColumn.USES: uses,
-        # Both are the same order: every row divides its uses by the same total.
-        Rc2SortColumn.PERCENTAGE: uses,
-    }
-    return columns[sort]
-
-
-def _rc2_filter(
-    statement: Select,
-    package_id: int | None,
-    date_from: date | None,
-    date_to: date | None,
-) -> Select:
-    """Restrict an RC-2 query to final itineraries of a package and a creation date range."""
-    statement = statement.where(Itinerary.status == ItineraryStatus.APPROVED)
-    if package_id is not None:
-        statement = statement.where(Itinerary.package_id == package_id)
-    if date_from is not None:
-        statement = statement.where(Itinerary.creation_date >= date_from)
-    if date_to is not None:
-        statement = statement.where(Itinerary.creation_date <= date_to)
-    return statement
-
-
 def rc2_most_used_activities(
     db: Session,
     package_id: int | None = None,
@@ -260,39 +125,8 @@ def rc2_most_used_activities(
     order: SortOrder = SortOrder.DESC,
 ) -> Rc2Report:
     """RC-2: activities used in final itineraries, grouped by effort and category."""
-    column = _rc2_sort_column(sort)
-    uses_statement = _rc2_filter(
-        select(
-            Activity.id,
-            Activity.name,
-            Category.id,
-            Category.name,
-            ActivityType.code,
-            ActivityType.name,
-            Activity.effort_level,
-            func.count(ItineraryComposition.itinerary_id).label("uses"),
-        )
-        .join(Activity, Activity.id == ItineraryComposition.activity_id)
-        .join(Category, Category.id == Activity.category_id)
-        .join(ActivityType, ActivityType.code == Activity.activity_type_code)
-        .join(Itinerary, Itinerary.id == ItineraryComposition.itinerary_id)
-        .group_by(
-            Activity.id,
-            Activity.name,
-            Category.id,
-            Category.name,
-            ActivityType.code,
-            ActivityType.name,
-            Activity.effort_level,
-        ),
-        package_id,
-        date_from,
-        date_to,
-    ).order_by(
-        column.asc() if order is SortOrder.ASC else column.desc(),
-        Activity.id,
-    )
-    results = db.execute(uses_statement).all()
+    repository = ReportRepository(db)
+    results = repository.list_activity_uses(package_id, date_from, date_to, sort, order)
 
     total_uses = sum(uses for *_, uses in results)
     rows = [
@@ -337,9 +171,8 @@ def rc2_most_used_activities(
         key=lambda point: (-(point.low + point.medium + point.high), point.category),
     )
 
-    finals_statement = _rc2_filter(select(func.count(Itinerary.id)), package_id, date_from, date_to)
     summary = Rc2Summary(
-        final_itineraries=db.scalar(finals_statement) or 0,
+        final_itineraries=repository.count_final_itineraries(package_id, date_from, date_to),
         distinct_activities=len(rows),
         total_uses=total_uses,
         high_effort_uses=sum(row.uses for row in rows if row.effort is EffortLevel.HIGH),
@@ -372,49 +205,26 @@ def _rc3_sort_key(sort: Rc3SortColumn, row: Rc3Row):
 
 
 def _rc3_review_rows(
-    db: Session,
+    repository: ReportRepository,
     reviewer_id: int | None,
     date_from: date | None,
     date_to: date | None,
 ) -> list[Rc3Row]:
-    """Read the guide validations and manager approvals that match the filters."""
-    creator = aliased(User)
-    reviewer = aliased(User)
+    """Build RC-3 rows from the guide validations and manager approvals in the repository."""
     rows: list[Rc3Row] = []
 
-    validations = (
-        select(
-            ItineraryValidation.itinerary_id,
-            ItineraryValidation.validation_date,
-            ItineraryValidation.observations,
-            ItineraryValidation.guide_id,
-            Package.name,
-            creator.name,
-            reviewer.name,
-            ItineraryValidation.result,
-        )
-        .join(Itinerary, Itinerary.id == ItineraryValidation.itinerary_id)
-        .join(Package, Package.id == Itinerary.package_id)
-        .join(creator, creator.id == Itinerary.guide_id)
-        .join(reviewer, reviewer.id == ItineraryValidation.guide_id)
-    )
-    if reviewer_id is not None:
-        validations = validations.where(ItineraryValidation.guide_id == reviewer_id)
-    if date_from is not None:
-        validations = validations.where(func.date(ItineraryValidation.validation_date) >= date_from)
-    if date_to is not None:
-        validations = validations.where(func.date(ItineraryValidation.validation_date) <= date_to)
-    for (
-        itinerary_id,
-        review_date,
-        observations,
-        reviewer_id_value,
-        package_name,
-        guide_name,
-        reviewer_name,
-        result,
-    ) in db.execute(validations):
-        status = ItineraryStatus.VALIDATED if result else ItineraryStatus.REJECTED
+    def append_row(raw: tuple, status: ItineraryStatus) -> None:
+        """Format one review row for the report."""
+        (
+            itinerary_id,
+            review_date,
+            observations,
+            reviewer_id_value,
+            package_name,
+            guide_name,
+            reviewer_name,
+            _,
+        ) = raw
         day = review_date.date()
         rows.append(
             Rc3Row(
@@ -430,73 +240,21 @@ def _rc3_review_rows(
             )
         )
 
-    approvals = (
-        select(
-            ItineraryApproval.itinerary_id,
-            ItineraryApproval.approval_date,
-            ItineraryApproval.observations,
-            ItineraryApproval.manager_id,
-            Package.name,
-            creator.name,
-            reviewer.name,
-            ItineraryApproval.result,
+    for raw in repository.list_validation_rows(reviewer_id, date_from, date_to):
+        append_row(
+            raw,
+            ItineraryStatus.VALIDATED if raw[-1] else ItineraryStatus.REJECTED,
         )
-        .join(Itinerary, Itinerary.id == ItineraryApproval.itinerary_id)
-        .join(Package, Package.id == Itinerary.package_id)
-        .join(creator, creator.id == Itinerary.guide_id)
-        .join(reviewer, reviewer.id == ItineraryApproval.manager_id)
-    )
-    if reviewer_id is not None:
-        approvals = approvals.where(ItineraryApproval.manager_id == reviewer_id)
-    if date_from is not None:
-        approvals = approvals.where(func.date(ItineraryApproval.approval_date) >= date_from)
-    if date_to is not None:
-        approvals = approvals.where(func.date(ItineraryApproval.approval_date) <= date_to)
-    for (
-        itinerary_id,
-        review_date,
-        observations,
-        reviewer_id_value,
-        package_name,
-        guide_name,
-        reviewer_name,
-        result,
-    ) in db.execute(approvals):
-        status = (
+
+    for raw in repository.list_approval_rows(reviewer_id, date_from, date_to):
+        append_row(
+            raw,
             ItineraryStatus.APPROVED
-            if result is ApprovalResult.APPROVED
-            else ItineraryStatus.REJECTED
-        )
-        day = review_date.date()
-        rows.append(
-            Rc3Row(
-                key=f"{itinerary_id}-{reviewer_id_value}-{day.isoformat()}-{status.value}",
-                itinerary_id=itinerary_id,
-                package_name=package_name,
-                guide_name=guide_name,
-                reviewer_id=reviewer_id_value,
-                reviewer_name=reviewer_name,
-                review_date=day,
-                result=status,
-                observations=observations,
-            )
+            if raw[-1] is ApprovalResult.APPROVED
+            else ItineraryStatus.REJECTED,
         )
 
     return rows
-
-
-def _rc3_reviewer_options(db: Session) -> list[Rc3Reviewer]:
-    """Return every guide and manager that has made a review, sorted by name."""
-    reviewer_ids = set(db.scalars(select(ItineraryValidation.guide_id).distinct()))
-    reviewer_ids.update(db.scalars(select(ItineraryApproval.manager_id).distinct()))
-    if not reviewer_ids:
-        return []
-    statement = (
-        select(User.id, User.name)
-        .where(User.id.in_(reviewer_ids))
-        .order_by(func.lower(User.name), User.id)
-    )
-    return [Rc3Reviewer(id=user_id, name=name) for user_id, name in db.execute(statement)]
 
 
 def rc3_reviewed_itineraries(
@@ -508,7 +266,8 @@ def rc3_reviewed_itineraries(
     order: SortOrder = SortOrder.DESC,
 ) -> Rc3Report:
     """RC-3: itineraries reviewed by a guide or manager, with date, result and observations."""
-    rows = _rc3_review_rows(db, reviewer_id, date_from, date_to)
+    repository = ReportRepository(db)
+    rows = _rc3_review_rows(repository, reviewer_id, date_from, date_to)
     # Itinerary and reviewer stay ascending tiebreakers whatever direction was requested.
     rows.sort(key=lambda row: (row.itinerary_id, row.reviewer_id, row.key))
     rows.sort(key=lambda row: _rc3_sort_key(sort, row), reverse=order is SortOrder.DESC)
@@ -540,12 +299,10 @@ def rc3_reviewed_itineraries(
         returned=sum(row.result is ItineraryStatus.REJECTED for row in rows),
         itineraries=len({row.itinerary_id for row in rows}),
     )
-    return Rc3Report(
-        rows=rows,
-        chart=chart,
-        summary=summary,
-        reviewers=_rc3_reviewer_options(db),
-    )
+    reviewers = [
+        Rc3Reviewer(id=user_id, name=name) for user_id, name in repository.list_reviewer_options()
+    ]
+    return Rc3Report(rows=rows, chart=chart, summary=summary, reviewers=reviewers)
 
 
 _EFFORT_LABELS = {
@@ -555,47 +312,9 @@ _EFFORT_LABELS = {
 }
 
 
-def _effort_band():
-    """Return the sortable numeric band of an activity's effort level."""
-    return case(
-        (Activity.effort_level <= 1, 1),
-        (Activity.effort_level == 2, 2),
-        else_=3,
-    )
-
-
-def _rc4_filter(
-    statement: Select,
-    itinerary_id: int | None,
-    group_id: int | None,
-) -> Select:
-    """Restrict an RC-4 query to an itinerary and to visitors of a travel group."""
-    statement = statement.join(
-        Assignment,
-        and_(
-            Assignment.itinerary_id == Visit.itinerary_id,
-            Assignment.tourist_id == Visit.tourist_id,
-            Assignment.assignment_date == Visit.assignment_date,
-        ),
-    )
-    if itinerary_id is not None:
-        statement = statement.where(Visit.itinerary_id == itinerary_id)
-    if group_id is not None:
-        statement = statement.join(Membership, Membership.tourist_id == Visit.tourist_id).where(
-            Membership.travel_group_id == group_id
-        )
-    return statement
-
-
-def _rc4_group_options_statement() -> Select:
+def _rc4_group_options_statement():
     """Build the group options with GROUP BY so PostgreSQL accepts the case-insensitive ORDER BY."""
-    return (
-        select(TravelGroup.id, TravelGroup.name)
-        .join(Membership, Membership.travel_group_id == TravelGroup.id)
-        .join(Visit, Visit.tourist_id == Membership.tourist_id)
-        .group_by(TravelGroup.id, TravelGroup.name)
-        .order_by(func.lower(TravelGroup.name), TravelGroup.id)
-    )
+    return ReportRepository.rc4_group_options_statement()
 
 
 def rc4_tourist_experience(
@@ -606,54 +325,7 @@ def rc4_tourist_experience(
     order: SortOrder = SortOrder.ASC,
 ) -> Rc4Report:
     """RC-4: tourist experience of an itinerary's activities, by effort level."""
-    done = Visit.status == "done"
-    visits = func.count(Visit.activity_id)
-    completed = func.count(case((done, 1), else_=None))
-    skipped = func.count(case((Visit.status == "skipped", 1), else_=None))
-    rated = func.count(case((done, Visit.rating), else_=None))
-    rating_sum = func.coalesce(func.sum(case((done, Visit.rating), else_=0)), 0)
-    satisfied = func.count(case((and_(done, Visit.rating >= 4), 1), else_=None))
-    effort_band = _effort_band()
-
-    rating_expr = case((rated > 0, rating_sum * 1.0 / rated), else_=None)
-    satisfaction_expr = case((visits > 0, satisfied * 100.0 / visits), else_=0.0)
-    abandonment_expr = case((visits > 0, skipped * 100.0 / visits), else_=0.0)
-    sort_columns = {
-        Rc4SortColumn.ACTIVITY_ID: Activity.id,
-        Rc4SortColumn.ACTIVITY_NAME: func.lower(Activity.name),
-        Rc4SortColumn.EFFORT: effort_band,
-        Rc4SortColumn.VISITS: visits,
-        Rc4SortColumn.COMPLETED: completed,
-        Rc4SortColumn.RATING: rating_expr,
-        Rc4SortColumn.SATISFACTION: satisfaction_expr,
-        Rc4SortColumn.ABANDONMENT: abandonment_expr,
-    }
-    column = sort_columns[sort]
-    primary = column.asc() if order is SortOrder.ASC else column.desc()
-
-    rows_statement = _rc4_filter(
-        select(
-            Activity.id,
-            Activity.name,
-            Activity.effort_level,
-            visits,
-            completed,
-            skipped,
-            rated,
-            rating_sum,
-            satisfied,
-        )
-        .join(Activity, Activity.id == Visit.activity_id)
-        .group_by(Activity.id, Activity.name, Activity.effort_level),
-        itinerary_id,
-        group_id,
-    ).order_by(
-        primary.nullslast(),
-        visits.desc(),
-        effort_band.asc(),
-        func.lower(Activity.name).asc(),
-        Activity.id.asc(),
-    )
+    repository = ReportRepository(db)
     entries = []
     for (
         activity_id,
@@ -665,7 +337,7 @@ def rc4_tourist_experience(
         rated_count,
         rating_total,
         satisfied_count,
-    ) in db.execute(rows_statement):
+    ) in repository.list_rc4_activity_rows(itinerary_id, group_id, sort, order):
         entries.append(
             {
                 "row": Rc4Row(
@@ -709,9 +381,6 @@ def rc4_tourist_experience(
             )
         )
 
-    tourists_statement = _rc4_filter(
-        select(func.count(distinct(Visit.tourist_id))), itinerary_id, group_id
-    )
     total_visits = sum(entry["visits"] for entry in entries)
     total_rated = sum(entry["rated"] for entry in entries)
     summary = Rc4Summary(
@@ -719,7 +388,7 @@ def rc4_tourist_experience(
         completed=sum(row.completed for row in rows),
         skipped=sum(entry["skipped"] for entry in entries),
         rated=total_rated,
-        tourists=db.scalar(tourists_statement) or 0,
+        tourists=repository.count_rc4_tourists(itinerary_id, group_id),
         rating=(
             sum(entry["rating_sum"] for entry in entries) / total_rated if total_rated else None
         ),
@@ -733,19 +402,13 @@ def rc4_tourist_experience(
         ),
     )
 
-    itineraries_statement = (
-        select(Itinerary.id, Package.name)
-        .join(Package, Package.id == Itinerary.package_id)
-        .join(Visit, Visit.itinerary_id == Itinerary.id)
-        .distinct()
-        .order_by(Itinerary.id.desc())
-    )
     itineraries = [
         Rc4Itinerary(id=itinerary_id, package_name=package_name)
-        for itinerary_id, package_name in db.execute(itineraries_statement)
+        for itinerary_id, package_name in repository.list_rc4_itinerary_options()
     ]
-    groups_statement = _rc4_group_options_statement()
-    groups = [Rc4Group(id=group_id, name=name) for group_id, name in db.execute(groups_statement)]
+    groups = [
+        Rc4Group(id=group_id, name=name) for group_id, name in repository.list_rc4_group_options()
+    ]
     return Rc4Report(
         rows=rows,
         chart=chart,
@@ -808,16 +471,8 @@ def rc5_compare_packages(
     order: SortOrder = SortOrder.ASC,
 ) -> Rc5Report:
     """RC-5: compare itineraries of different packages against their parametrization."""
-    statement = select(Itinerary, Package.name).join(Package, Package.id == Itinerary.package_id)
-    if itinerary_set is Rc5Set.ASSIGNED:
-        statement = statement.join(Assignment, Assignment.itinerary_id == Itinerary.id).distinct()
-    elif itinerary_set is not Rc5Set.ALL:
-        statement = statement.where(Itinerary.status == ItineraryStatus(itinerary_set.value))
-    if date_from is not None:
-        statement = statement.where(Itinerary.creation_date >= date_from)
-    if date_to is not None:
-        statement = statement.where(Itinerary.creation_date <= date_to)
-    selected = list(db.execute(statement.order_by(Package.name, Itinerary.id)))
+    repository = ReportRepository(db)
+    selected = repository.list_rc5_itineraries(itinerary_set.value, date_from, date_to)
 
     empty = Rc5Report(
         rows=[],
@@ -835,56 +490,23 @@ def rc5_compare_packages(
     package_names = {itinerary.package_id: name for itinerary, name in selected}
 
     stops = defaultdict(list)
-    for itinerary_id, code, category_id, effort, start in db.execute(
-        select(
-            ItineraryComposition.itinerary_id,
-            Activity.activity_type_code,
-            Activity.category_id,
-            Activity.effort_level,
-            ItineraryComposition.start_time,
-        )
-        .join(Activity, Activity.id == ItineraryComposition.activity_id)
-        .where(ItineraryComposition.itinerary_id.in_(itinerary_ids))
-    ):
+    for itinerary_id, code, category_id, effort, start in repository.list_rc5_stops(itinerary_ids):
         stops[itinerary_id].append((code, category_id, effort, start))
 
-    assigned = {
-        itinerary_id
-        for (itinerary_id,) in db.execute(
-            select(Assignment.itinerary_id)
-            .where(Assignment.itinerary_id.in_(itinerary_ids))
-            .distinct()
-        )
-    }
+    assigned = repository.list_rc5_assigned_itinerary_ids(itinerary_ids)
     type_params = defaultdict(dict)
-    for itinerary_id, code, value in db.execute(
-        select(
-            ProportionType.itinerary_id,
-            ProportionType.activity_type_code,
-            ProportionType.value,
-        ).where(ProportionType.itinerary_id.in_(itinerary_ids))
-    ):
+    for itinerary_id, code, value in repository.list_rc5_type_params(itinerary_ids):
         type_params[itinerary_id][code] = value
     category_params = defaultdict(dict)
-    for itinerary_id, category_id, value in db.execute(
-        select(
-            ProportionCategory.itinerary_id,
-            ProportionCategory.category_id,
-            ProportionCategory.value,
-        ).where(ProportionCategory.itinerary_id.in_(itinerary_ids))
-    ):
+    for itinerary_id, category_id, value in repository.list_rc5_category_params(itinerary_ids):
         category_params[itinerary_id][category_id] = value
 
     coverage = defaultdict(set)
-    for package_id, category_id in db.execute(
-        select(Coverage.package_id, Coverage.category_id).where(
-            Coverage.package_id.in_(package_ids)
-        )
-    ):
+    for package_id, category_id in repository.list_rc5_coverage(package_ids):
         coverage[package_id].add(category_id)
 
     activity_types = sorted(
-        db.execute(select(ActivityType.code, ActivityType.name)),
+        repository.list_rc5_activity_types(),
         key=lambda item: (_RC5_TYPE_ORDER.get(item[0], len(_RC5_TYPE_ORDER)), item[0]),
     )
 
@@ -1068,38 +690,12 @@ class _Rc6Activity:
 
 
 def _rc6_visit_rows(
-    db: Session,
+    repository: ReportRepository,
     package_id: int | None,
     date_from: date | None,
     date_to: date | None,
 ) -> tuple[list[_Rc6Visit], dict[tuple[int, int], _Rc6Activity]]:
-    """Read the visits in the period with their package, activity and creator details."""
-    statement = (
-        select(
-            Visit.tourist_id,
-            Visit.activity_id,
-            Visit.status,
-            Visit.rating,
-            Itinerary.package_id,
-            Package.name,
-            Activity.name,
-            Activity.effort_level,
-            Activity.guide_id,
-            User.name,
-        )
-        .join(Itinerary, Itinerary.id == Visit.itinerary_id)
-        .join(Package, Package.id == Itinerary.package_id)
-        .join(Activity, Activity.id == Visit.activity_id)
-        .join(User, User.id == Activity.guide_id)
-    )
-    if package_id is not None:
-        statement = statement.where(Itinerary.package_id == package_id)
-    if date_from is not None:
-        statement = statement.where(Visit.assignment_date >= date_from)
-    if date_to is not None:
-        statement = statement.where(Visit.assignment_date <= date_to)
-    statement = statement.order_by(Package.name, Activity.name, Activity.id, Visit.tourist_id)
-
+    """Build RC-6 visit and activity structures from repository rows."""
     visits: list[_Rc6Visit] = []
     activities: dict[tuple[int, int], _Rc6Activity] = {}
     for (
@@ -1113,7 +709,7 @@ def _rc6_visit_rows(
         effort_level,
         guide_id,
         guide_name,
-    ) in db.execute(statement):
+    ) in repository.list_rc6_visit_rows(package_id, date_from, date_to):
         visits.append(
             _Rc6Visit(
                 tourist_id=tourist_id,
@@ -1136,28 +732,17 @@ def _rc6_visit_rows(
 
 
 def _rc6_request_rows(
-    db: Session,
+    repository: ReportRepository,
     package_id: int | None,
     date_from: date | None,
     date_to: date | None,
 ) -> list[tuple[int, int, str, str]]:
-    """Read modification requests with the tourist, package and their names."""
-    statement = (
-        select(ModificationRequest.tourist_id, Itinerary.package_id, Package.name, User.name)
-        .join(Itinerary, Itinerary.id == ModificationRequest.itinerary_id)
-        .join(Package, Package.id == Itinerary.package_id)
-        .join(User, User.id == ModificationRequest.tourist_id)
-    )
-    if package_id is not None:
-        statement = statement.where(Itinerary.package_id == package_id)
-    if date_from is not None:
-        statement = statement.where(func.date(ModificationRequest.request_date) >= date_from)
-    if date_to is not None:
-        statement = statement.where(func.date(ModificationRequest.request_date) <= date_to)
-    statement = statement.order_by(User.name, ModificationRequest.tourist_id, Itinerary.package_id)
+    """Read RC-6 modification request rows from the repository."""
     return [
         (tourist_id, pkg_id, package_name, tourist_name)
-        for tourist_id, pkg_id, package_name, tourist_name in db.execute(statement)
+        for tourist_id, pkg_id, package_name, tourist_name in repository.list_rc6_request_rows(
+            package_id, date_from, date_to
+        )
     ]
 
 
@@ -1277,7 +862,8 @@ def rc6_effort_and_rating(
     requesters_order: SortOrder = SortOrder.ASC,
 ) -> Rc6Report:
     """RC-6: correlate effort with ratings, rank abandonment and compare requesters."""
-    visits, activities = _rc6_visit_rows(db, package_id, date_from, date_to)
+    repository = ReportRepository(db)
+    visits, activities = _rc6_visit_rows(repository, package_id, date_from, date_to)
 
     totals = _Rc6Totals()
     by_package_effort: dict[tuple[int, EffortLevel], _Rc6Totals] = defaultdict(_Rc6Totals)
@@ -1385,7 +971,7 @@ def rc6_effort_and_rating(
     # A requester is compared with each of their groups, in the package of the request.
     # Travel groups are N:M with tourists and have no package of their own: the package
     # is fixed by the request and by the visits of the members' assignments.
-    requests = _rc6_request_rows(db, package_id, date_from, date_to)
+    requests = _rc6_request_rows(repository, package_id, date_from, date_to)
     request_counts: dict[tuple[int, int], int] = defaultdict(int)
     request_names: dict[tuple[int, int], tuple[str, str]] = {}
     for tourist_id, request_package_id, package_name, tourist_name in requests:
@@ -1399,15 +985,10 @@ def rc6_effort_and_rating(
     members_by_group: dict[int, set[int]] = defaultdict(set)
     group_names: dict[int, str] = {}
     if request_counts:
-        for group_id, tourist_id in db.execute(
-            select(Membership.travel_group_id, Membership.tourist_id)
-        ):
+        for group_id, tourist_id in repository.list_memberships():
             groups_by_tourist[tourist_id].append(group_id)
             members_by_group[group_id].add(tourist_id)
-        group_names = {
-            group_id: name
-            for group_id, name in db.execute(select(TravelGroup.id, TravelGroup.name))
-        }
+        group_names = {group_id: name for group_id, name in repository.list_group_names()}
 
     requesters = []
     for (tourist_id, request_package_id), count in request_counts.items():
