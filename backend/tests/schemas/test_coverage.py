@@ -1,10 +1,11 @@
 """Test de Coverage Schema"""
 import pytest
 from pydantic import ValidationError
+
 from app.schemas.coverage import (
     CoverageCreate,
-    CoverageUpdate,
     CoverageRead,
+    CoverageUpdate,
 )
 
 # ==========================================

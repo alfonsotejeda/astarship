@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.models.booking import Booking
 from app.models.package import Package
 from app.models.status import BookingStatus, ItineraryStatus, ReviewStatus
 from app.schemas.authorization import AuthorizationUpsert

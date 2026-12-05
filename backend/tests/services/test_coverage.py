@@ -1,19 +1,20 @@
 """Test de Coverage service."""
 import pytest
+
 from app.models.category import Category
 from app.models.package import Package
 from app.models.user.admin import Admin
 from app.models.user.user import User
 from app.schemas.coverage import CoverageCreate
 from app.services.coverage import (
+    categories_by_package,
+    create_relation,
+    delete_relation,
     get_category_or_raise,
     get_package_or_raise,
     get_relation,
-    categories_by_package,
-    packages_by_category,
     get_relations,
-    create_relation,
-    delete_relation,
+    packages_by_category,
 )
 
 
@@ -129,8 +130,18 @@ def test_categories_and_packages_by_relation(db_session, sample_data):
 
 
 def test_get_relations_list(db_session, sample_data):
-    create_relation(CoverageCreate(category_id=sample_data["cat1"].id, package_id=sample_data["pkg1"].id), db_session)
-    create_relation(CoverageCreate(category_id=sample_data["cat2"].id, package_id=sample_data["pkg2"].id), db_session)
+    create_relation(
+        CoverageCreate(
+            category_id=sample_data["cat1"].id, package_id=sample_data["pkg1"].id
+        ),
+        db_session,
+    )
+    create_relation(
+        CoverageCreate(
+            category_id=sample_data["cat2"].id, package_id=sample_data["pkg2"].id
+        ),
+        db_session,
+    )
 
     relations = get_relations(db_session)
     assert len(relations) >= 2
