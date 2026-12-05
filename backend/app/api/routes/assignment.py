@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps.auth import get_current_user, require_admin
@@ -25,12 +25,6 @@ from app.services import user as user_service
 router = APIRouter(tags=["assignments"])
 
 
-def _ensure_itinerary_exists(db: Session, itinerary_id: int) -> None:
-    """Raise a 404 if the itinerary doesn't exist."""
-    if itinerary_service.get_itinerary(db, itinerary_id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Itinerary not found")
-
-
 def _ensure_tourist_exists(db: Session, tourist_id: int) -> None:
     """Raise a 404 if the tourist doesn't exist."""
     if user_service.get_tourist(db, tourist_id) is None:
@@ -49,17 +43,34 @@ def _get_assignment_or_404( db: Session,
 
 
 @router.get("/itineraries/{itinerary_id}/assignments", response_model=list[AssignmentRead])
-def list_assignments(itinerary_id: int, db: Session = Depends(get_db)) -> list[AssignmentRead]:
-    """List the tourists an itinerary is assigned to."""
-    _ensure_itinerary_exists(db, itinerary_id)
+def list_assignments(
+    itinerary_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[AssignmentRead]:
+    """List the tourists an itinerary is assigned to.
+
+    Requiere autenticación; solo puede consultarlo el guía que autorizó el
+    itinerario (dueño) o un admin.
+    """
+    itinerary = itinerary_service.get_itinerary(db, itinerary_id)
+    if itinerary is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Itinerary not found")
+    forbid_acting_for_others(user, itinerary.guide_id)
     return assignment_service.list_assignments(db, itinerary_id)
 
 
 @router.get("/users/{tourist_id}/assignments", response_model=list[AssignmentRead])
 def list_tourist_assignments(
-    tourist_id: int, db: Session = Depends(get_db)
+    tourist_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> list[AssignmentRead]:
-    """List the itineraries assigned to a tourist."""
+    """List the itineraries assigned to a tourist.
+
+    Requiere autenticación; solo el propio turista o un admin.
+    """
+    forbid_acting_for_others(user, tourist_id)
     _ensure_tourist_exists(db, tourist_id)
     return assignment_service.list_tourist_assignments(db, tourist_id)
 
