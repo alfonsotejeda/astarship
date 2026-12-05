@@ -345,17 +345,79 @@ Siguen la convención actual de la API (recursos en inglés y en plural, como `/
 | Package validations | `POST /packages/{id}/validations` `{result, observations}` · `GET /packages/{id}/validations` | P-17, P-29 |
 | Travel groups | CRUD `/travel-groups` · `GET /travel-groups/{id}/members` | P-19, P-20 |
 | Bookings | `POST /packages/{id}/bookings` (el admin con `{tourist_id}`; el turista con `{requested_start_date, preferred_itinerary_id}`) · `PATCH /packages/{id}/bookings/{tourist_id}` `{status: cancelled}` (turista) o `{status: rejected, rejection_reason}` (admin) · `DELETE /packages/{id}/bookings/{tourist_id}` (admin) · `GET /me/bookings` · `GET /bookings?status=pending` (admin). Asignar el itinerario (`POST /itineraries/{id}/assignments`) pasa la reserva a `assigned` | P-19, P-20, CatalogPage, P-13 |
-| Itineraries | `GET /itineraries?package&creator&status` · `GET /itineraries/{id}` (días, parámetros, criterios) · `POST /itineraries/generate` (vista previa) · `POST /itineraries` · `POST /itineraries/{id}/submit` | P-03–P-05, P-08, P-10 |
+| Itineraries | `GET /itineraries?package&creator&status` · `GET /itineraries/{id}` (días, parámetros, criterios) · `GET /itineraries/review-queue` (cola por rol) · `POST /itineraries/generate` (vista previa) · `POST /itineraries` · `POST /itineraries/{id}/submit` | P-03–P-05, P-08, P-10 |
 | Validations | `POST /itineraries/{id}/validations` `{result, observations}` · `GET /itineraries/{id}/validations` | P-09 |
+| Reviews | `GET /reviews?reviewer=me&days` (historial de decisiones del revisor; la cola pendiente sigue en `/itineraries/review-queue`) | P-08, P-09 |
 | Assignments | `POST /itineraries/{id}/assignments` `{user_ids}` (409 si hay asignación doble) · `GET /me/assignments` · `PATCH /assignments/{itinerary_id}/{user_id}` `{rating, comment}` | P-13, P-14, P-20 |
 | Today | `GET /me/today` (cacheado en Redis, RNF-01) | P-12 |
 | Visits | `PUT /assignments/{itinerary_id}/{user_id}/visits/{activity_id}` `{status, rating, comment}` | P-12, P-14 |
 | Modification requests | `POST /modification-requests` · `GET /modification-requests?mine&status` · `PATCH /modification-requests/{id}` `{status, result, new_itinerary_id}` | P-06, P-15 |
 | Ratings | `GET /ratings?guide=me&package&effort` · `GET /me/ratings` (agrupadas por paquete) | P-07, P-16 |
-| Reports | ✅ `GET /reports/rc1?package_id&date_from&date_to&sort&order` · `GET /reports/rc2` … `GET /reports/rc6` con los filtros de cada uno | P-22–P-27 |
+| Reports | ✅ `GET /reports/rc1?package_id&date_from&date_to&sort&order` · ✅ `GET /reports/rc2?package_id&date_from&date_to&sort&order` · ✅ `GET /reports/rc3?reviewer_id&date_from&date_to&sort&order` · ✅ `GET /reports/rc4?itinerary_id&group_id&sort&order` · ✅ `GET /reports/rc5?set&date_from&date_to&sort&order` · `GET /reports/rc6` con los filtros de cada uno | P-22–P-27 |
 
 El PDF se genera en el cliente con los datos ya cargados, así sale exactamente lo que se
 ve, en el orden elegido.
+
+### Contrato de envío a revisión y cola (RF-19/RF-21, issue #314)
+
+`POST /itineraries/{id}/submit` fija `submitted_date` y mantiene el estado `pending`.
+No se añade un quinto estado `in_review`: #51 y RF-21 definen el ciclo
+`pending → validated → approved|rejected`, y el frontend ya representa el envío con
+`submitted_date` sobre un itinerario `pending`. Así, la cola del guía con `CanValidate`
+sigue siendo `GET /itineraries/review-queue` (pending ya enviados de otros guías), y la
+del jefe de operaciones son los itinerarios `validated`.
+
+`GET /reviews?reviewer=me&days=` es el **historial de decisiones ya tomadas** por el
+revisor (validaciones y aprobaciones), que es lo que consume la pestaña «Revisados por
+ti». No sustituye a la cola de trabajo: un itinerario enviado aparece en
+`/itineraries/review-queue` cuando pasa a `validated`.
+
+Solo puede enviar a revisión el guía que generó el itinerario o un guía autorizado con
+`can_generate` en el paquete (RN-02). No se puede enviar un itinerario ya validado,
+aprobado, rechazado o enviado anteriormente.
+
+### Contrato canónico de los reportes (front-back, issue #306)
+
+Los cuatro reportes con endpoint en `main` responden con **exactamente** estas claves (ni
+más ni menos); los tests de contrato de `backend/tests/api/routes/test_report.py` las fijan
+y el frontend (`frontend/src/lib/api/reports.ts`) las consume tal cual. El convenio de
+**esfuerzo es siempre en inglés**: `low` / `medium` / `high` (nivel 1 = `low`, 2 = `medium`,
+3 o más = `high`). Las fechas van en ISO `YYYY-MM-DD`, los porcentajes son `number` 0–100 y
+`status` usa los valores de `ItineraryStatus` (`pending`, `validated`, `approved`,
+`rejected`).
+
+- `GET /reports/rc1` → `{ "rows", "chart" }`
+  - `rows[]`: `id`, `package_id`, `package_name`, `guide_id`, `creator`, `creation_date`,
+    `status`, `activity_count`, `proportion_types[]` (`activity_type_code`,
+    `activity_type_name`, `value`), `proportion_categories[]` (`category_id`,
+    `category_name`, `value`)
+  - `chart[]`: `guide_id`, `creator`, `status`, `count`
+- `GET /reports/rc2` → `{ "rows", "chart", "summary" }`
+  - `rows[]`: `activity_id`, `activity_name`, `category_id`, `category_name`,
+    `activity_type_code`, `activity_type_name`, `effort` (`low`/`medium`/`high`), `uses`,
+    `percentage`
+  - `chart[]`: `category_id`, `category`, `low`, `medium`, `high`
+  - `summary`: `final_itineraries`, `distinct_activities`, `total_uses`, `high_effort_uses`
+- `GET /reports/rc4` → `{ "rows", "chart", "summary", "itineraries", "groups" }`
+  - `rows[]`: `id`, `activity_name`, `effort` (`low`/`medium`/`high`), `visits`, `completed`,
+    `rating` (`number | null`), `satisfaction`, `abandonment`
+  - `chart[]`: `effort`, `label`, `satisfaction`, `abandonment`
+  - `summary`: `visits`, `completed`, `skipped`, `rated`, `tourists`, `rating`,
+    `satisfaction`, `abandonment`
+  - `itineraries[]`: `id`, `package_name` · `groups[]`: `id`, `name`
+- `GET /reports/rc5` → `{ "rows", "type_chart", "effort_chart", "summary" }`
+  - `rows[]`: `id`, `package_id`, `package_name`, `creation_date`, `status`, `assigned`,
+    `activity_count`, `activity_types[]` (`activity_type_code`, `activity_type_name`,
+    `count`), `proportion` (`number[]`), `covered_categories`, `package_categories`,
+    `high_effort`, `criteria_met`, `criteria_total`, `balanced`
+  - `type_chart[]`: `package_id`, `package_name`, `visita`, `excursion`, `taller`
+  - `effort_chart[]`: `package_id`, `package_name`, `low`, `medium`, `high`
+  - `summary`: `itineraries`, `packages`, `activities`, `balanced`, `unbalanced`,
+    `high_effort`
+
+Las respuestas vacías (sin filas) mantienen las mismas claves, con listas vacías y el
+`summary` a cero. Smoke test: con `VITE_USE_MOCKS=false` las cuatro pestañas cargan datos
+de la API sin 404 ni series vacías.
 
 ---
 

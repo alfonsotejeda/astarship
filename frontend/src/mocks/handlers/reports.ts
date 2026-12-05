@@ -1,6 +1,5 @@
 import { ApiError } from "@/lib/api/client";
 import type { Rc1ChartPoint, Rc1Report, Rc1Row, Rc2ChartPoint, Rc2Report, Rc2Row, Rc2Summary, Rc3ChartPoint, Rc3Report, Rc3Reviewer, Rc3Row, Rc3Summary, Rc4ChartPoint, Rc4Group, Rc4Itinerary, Rc4Report, Rc4Row, Rc4Summary, Rc5EffortChartPoint, Rc5Report, Rc5Row, Rc5Summary, Rc5TypeChartPoint, Rc5TypeValue, Rc6AbandonmentRow, Rc6EffortSummary, Rc6PackagePoint, Rc6Report, Rc6RequesterRow, Rc6ScatterPoint, Rc6Summary, Rc6Trend } from "@/lib/api/reports";
-import { toActivityType } from "@/lib/api/activities";
 import type { EffortLevel } from "@/components/EffortMeter/EffortMeter";
 import type { CriterionKey } from "@/lib/api/itineraries";
 import type { VisitStatus } from "@/lib/api/trips";
@@ -74,13 +73,13 @@ function rc1Report(query: URLSearchParams): Rc1Report {
 }
 
 function effortBand(level: number): Rc2Row["effort"] {
-  if (level <= 1) return "bajo";
-  if (level === 2) return "medio";
-  return "alto";
+  if (level <= 1) return "low";
+  if (level === 2) return "medium";
+  return "high";
 }
 
 function chartTotal(point: Rc2ChartPoint) {
-  return point.bajo + point.medio + point.alto;
+  return point.low + point.medium + point.high;
 }
 
 function rc2Report(query: URLSearchParams): Rc2Report {
@@ -113,17 +112,18 @@ function rc2Report(query: URLSearchParams): Rc2Report {
   const rows = [...uses.entries()]
     .flatMap(([activityId, count]): Rc2Row[] => {
       const record = findActivityRecord(activityId);
-      const type = toActivityType(record?.activity_type_code ?? null);
-      if (!record || !type) return [];
+      if (!record) return [];
 
+      // Keep the catalog code as the API sends it; the tone is a view concern
+      const code = record.activity_type_code;
       return [
         {
           activity_id: record.id,
           activity_name: record.name,
           category_id: record.category_id,
           category_name: categories.find(category => category.id === record.category_id)?.name ?? "",
-          activity_type_code: type,
-          activity_type_name: activityTypes.find(item => item.code === type)?.name ?? "",
+          activity_type_code: code,
+          activity_type_name: activityTypes.find(item => item.code === code)?.name ?? code,
           effort: effortBand(record.effort_level),
           uses: count,
           percentage: totalUses > 0 ? (count / totalUses) * 100 : 0,
@@ -137,7 +137,7 @@ function rc2Report(query: URLSearchParams): Rc2Report {
   for (const row of rows) {
     const point =
       byCategory.get(row.category_id) ??
-      ({ category_id: row.category_id, category: row.category_name, bajo: 0, medio: 0, alto: 0 } satisfies Rc2ChartPoint);
+      ({ category_id: row.category_id, category: row.category_name, low: 0, medium: 0, high: 0 } satisfies Rc2ChartPoint);
     point[row.effort] += row.uses;
     byCategory.set(row.category_id, point);
   }
@@ -150,7 +150,7 @@ function rc2Report(query: URLSearchParams): Rc2Report {
     final_itineraries: finals.length,
     distinct_activities: rows.length,
     total_uses: totalUses,
-    high_effort_uses: rows.filter(row => row.effort === "alto").reduce((sum, row) => sum + row.uses, 0),
+    high_effort_uses: rows.filter(row => row.effort === "high").reduce((sum, row) => sum + row.uses, 0),
   };
 
   return { rows, chart, summary };
@@ -238,9 +238,9 @@ function rc3Report(query: URLSearchParams): Rc3Report {
 }
 
 // Mock for GET /reports/rc4 until backend #58 exists. It reuses the demo visits.
-const EFFORT_LEVELS: EffortLevel[] = ["bajo", "medio", "alto"];
-const EFFORT_ORDER: Record<EffortLevel, number> = { bajo: 1, medio: 2, alto: 3 };
-const EFFORT_LABEL: Record<EffortLevel, string> = { bajo: "Bajo", medio: "Medio", alto: "Alto" };
+const EFFORT_LEVELS: EffortLevel[] = ["low", "medium", "high"];
+const EFFORT_ORDER: Record<EffortLevel, number> = { low: 1, medium: 2, high: 3 };
+const EFFORT_LABEL: Record<EffortLevel, string> = { low: "Bajo", medium: "Medio", high: "Alto" };
 
 // A tourist may belong to several groups; only those of the itinerary's package apply
 function groupIdsFor(userId: number, packageId: number) {
@@ -492,12 +492,12 @@ function rc5Report(query: URLSearchParams): Rc5Report {
       taller: typePoint.taller + counts.taller,
     });
 
-    const effortPoint = effortChart.get(pkg.id) ?? { package_id: pkg.id, package_name: pkg.name, bajo: 0, medio: 0, alto: 0 };
+    const effortPoint = effortChart.get(pkg.id) ?? { package_id: pkg.id, package_name: pkg.name, low: 0, medium: 0, high: 0 };
     effortChart.set(pkg.id, {
       ...effortPoint,
-      bajo: effortPoint.bajo + effort.low,
-      medio: effortPoint.medio + effort.medium,
-      alto: effortPoint.alto + effort.high,
+      low: effortPoint.low + effort.low,
+      medium: effortPoint.medium + effort.medium,
+      high: effortPoint.high + effort.high,
     });
 
     return {
@@ -541,7 +541,7 @@ function rc5Report(query: URLSearchParams): Rc5Report {
 
 // Mock for GET /reports/rc6 until backend #60 exists. It reuses the demo visits,
 // modification requests and travel groups.
-const EFFORT_VALUE: Record<EffortLevel, number> = { bajo: 1, medio: 2, alto: 3 };
+const EFFORT_VALUE: Record<EffortLevel, number> = { low: 1, medium: 2, high: 3 };
 const TOP_ABANDONMENT = 10;
 
 function inRange(date: string, from: string | null, to: string | null) {
@@ -732,9 +732,9 @@ function rc6Report(query: URLSearchParams): Rc6Report {
     .map(({ package: pkg, efforts }) => ({
       package_id: pkg.id,
       package_name: pkg.name,
-      bajo: efforts.bajo ?? null,
-      medio: efforts.medio ?? null,
-      alto: efforts.alto ?? null,
+      low: efforts.low ?? null,
+      medium: efforts.medium ?? null,
+      high: efforts.high ?? null,
     }))
     .sort(byPackageName);
 
@@ -769,8 +769,8 @@ function rc6Report(query: URLSearchParams): Rc6Report {
       effort: effortBand(item.activity.effort_level),
       package_id: item.package.id,
       package_name: item.package.name,
-      guide_id: item.activity.user_id,
-      guide_name: findUser(item.activity.user_id)?.name ?? "",
+      guide_id: item.activity.guide_id,
+      guide_name: findUser(item.activity.guide_id)?.name ?? "",
       visits: item.visits,
       completed: item.completed,
       skipped: item.skipped,

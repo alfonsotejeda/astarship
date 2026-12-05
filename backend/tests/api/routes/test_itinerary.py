@@ -1,7 +1,10 @@
 """Tests for the itinerary routes."""
 
+from datetime import date
+
 import pytest
 
+from app.models.itinerary import Itinerary
 from app.models.status import ItineraryStatus, ReviewStatus
 from app.schemas.activity import ActivityCreate
 from app.schemas.activity_type import ActivityTypeCreate
@@ -55,8 +58,9 @@ def _create_activity(
             duration=duration,
             activity_type_code=type_code,
             category_id=category_id,
-            **authors,
+            attraction_id=authors["attraction_id"],
         ),
+        authors["guide_id"],
     )
     if approved:
         activity.status = ReviewStatus.APPROVED
@@ -371,9 +375,11 @@ def test_list_itineraries_filters_by_status(client, create_itinerary):
 
 
 def test_review_queue_of_a_validator_guide_lists_pending_itineraries(
-    client, as_user, itinerary_owners, create_itinerary
+    client, as_user, db_session, itinerary_owners, create_itinerary
 ):
     pending_id = create_itinerary()
+    db_session.get(Itinerary, pending_id).submitted_date = date.today()
+    db_session.commit()
     create_itinerary(status=ItineraryStatus.VALIDATED)
     reviewer_id = _create_guide(client, email="gus@example.com")
     client.put(

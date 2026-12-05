@@ -28,6 +28,7 @@ from app.models import (  # noqa: F401
     proportion_category,
     proportion_type,
     travel_group,
+    visit,
 )
 from app.models.user import (  # noqa: F401
     admin,

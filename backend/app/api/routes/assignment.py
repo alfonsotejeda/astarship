@@ -1,6 +1,8 @@
 """Assignment routes."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps.auth import get_current_user, require_admin
@@ -9,7 +11,13 @@ from app.db.session import get_db
 from app.models.assignment import Assignment
 from app.models.status import ItineraryStatus
 from app.models.user.user import User
-from app.schemas.assignment import AssignmentCreate, AssignmentRead, AssignmentUpdate
+from app.schemas.assignment import (
+    AssignmentAssign,
+    AssignmentAssigned,
+    AssignmentCreate,
+    AssignmentRead,
+    AssignmentUpdate,
+)
 from app.services import assignment as assignment_service
 from app.services import itinerary as itinerary_service
 from app.services import user as user_service
@@ -29,9 +37,12 @@ def _ensure_tourist_exists(db: Session, tourist_id: int) -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tourist not found")
 
 
-def _get_assignment_or_404(db: Session, itinerary_id: int, tourist_id: int) -> Assignment:
+def _get_assignment_or_404( db: Session,
+                            itinerary_id: int,
+                            tourist_id: int,
+                            assignment_date: date) -> Assignment:
     """Return the assignment or raise a 404."""
-    assignment = assignment_service.get_assignment(db, itinerary_id, tourist_id)
+    assignment = assignment_service.get_assignment(db, itinerary_id, tourist_id, assignment_date)
     if assignment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
     return assignment
@@ -54,6 +65,47 @@ def list_tourist_assignments(
 
 
 @router.post(
+    "/itineraries/{itinerary_id}/assignments",
+    response_model=AssignmentAssigned,
+    status_code=status.HTTP_201_CREATED,
+)
+def assign_itinerary(
+    itinerary_id: int,
+    data: AssignmentAssign,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AssignmentAssigned:
+    """Assign an approved itinerary to several tourists at once.
+
+    Each booking of the package's tourists moves to ``assigned`` with the
+    itinerary stamped, so they leave the pending queue.
+    """
+    itinerary = itinerary_service.get_itinerary(db, itinerary_id)
+    if itinerary is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Itinerary not found")
+    try:
+        assignment_service.check_itinerary_assignable(db, itinerary)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    assigned: list[int] = []
+    for tourist_id in data.user_ids:
+        _ensure_tourist_exists(db, tourist_id)
+        if (
+            assignment_service.get_assignment(db, itinerary_id, tourist_id, date.today())
+            is not None
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Itinerary already assigned to tourist"
+            )
+        try:
+            assignment_service.assign_itinerary(db, itinerary, tourist_id, admin.id)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        assigned.append(tourist_id)
+    return AssignmentAssigned(itinerary_id=itinerary_id, user_ids=assigned)
+
+
+@router.post(
     "/itineraries/{itinerary_id}/assignments/{tourist_id}",
     response_model=AssignmentRead,
     status_code=status.HTTP_201_CREATED,
@@ -69,7 +121,8 @@ def create_assignment(
     _ensure_tourist_exists(db, tourist_id)
     if user_service.get_admin(db, data.admin_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Admin not found")
-    if assignment_service.get_assignment(db, itinerary_id, tourist_id) is not None:
+    if assignment_service.get_assignment(db, itinerary_id,
+                                        tourist_id, data.assignment_date) is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Itinerary already assigned to tourist"
         )
@@ -81,27 +134,32 @@ def create_assignment(
 
 
 @router.patch(
-    "/itineraries/{itinerary_id}/assignments/{tourist_id}", response_model=AssignmentRead
+    "/itineraries/{itinerary_id}/assignments/{tourist_id}/{assignment_date}",
+    response_model=AssignmentRead
 )
 def update_assignment(
     itinerary_id: int,
     tourist_id: int,
+    assignment_date: date,
     data: AssignmentUpdate,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> AssignmentRead:
     """Update an assignment, typically for its tourist to advance its status."""
     forbid_acting_for_others(user, tourist_id)
-    assignment = _get_assignment_or_404(db, itinerary_id, tourist_id)
+    assignment = _get_assignment_or_404(db, itinerary_id, tourist_id, assignment_date)
     return assignment_service.update_assignment(db, assignment, data)
 
 
 @router.delete(
-    "/itineraries/{itinerary_id}/assignments/{tourist_id}",
+    "/itineraries/{itinerary_id}/assignments/{tourist_id}/{assignment_date}",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_admin)],
 )
-def delete_assignment(itinerary_id: int, tourist_id: int, db: Session = Depends(get_db)) -> None:
+def delete_assignment(  itinerary_id: int,
+                        tourist_id: int,
+                        assignment_date: date,
+                        db: Session = Depends(get_db)) -> None:
     """Remove an itinerary from a tourist."""
-    assignment = _get_assignment_or_404(db, itinerary_id, tourist_id)
+    assignment = _get_assignment_or_404(db, itinerary_id, tourist_id, assignment_date)
     assignment_service.delete_assignment(db, assignment)
