@@ -14,7 +14,7 @@ class ReviewStatus(StrEnum):
 
 
 class ValidationResult(StrEnum):
-    """Outcome of an activity validation; it decides the activity's final status."""
+    """Outcome of an activity or package validation; it decides the entity's final status."""
 
     APPROVED = "approved"
     REJECTED = "rejected"

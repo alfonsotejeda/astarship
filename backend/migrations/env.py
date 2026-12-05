@@ -24,6 +24,7 @@ from app.models import (  # noqa: F401
     membership,
     modification_request,
     package,
+    package_validation,
     proportion_category,
     proportion_type,
     travel_group,
