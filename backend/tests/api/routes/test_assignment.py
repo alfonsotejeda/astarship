@@ -530,3 +530,60 @@ def test_assigned_booking_leaves_the_pending_queue(
         )
 
     assert response.status_code == 409
+
+
+# authorization
+
+
+def test_list_assignments_without_token_returns_401(anonymous_client, create_itinerary):
+    itinerary_id = create_itinerary()
+    assert anonymous_client.get(
+        f"/api/itineraries/{itinerary_id}/assignments"
+    ).status_code == 401
+
+
+def test_list_assignments_as_another_tourist_returns_403(
+    client, as_user, create_itinerary
+):
+    itinerary_id = create_itinerary()
+    tourist_id = _create_tourist(client)
+    with as_user(tourist_id):
+        assert client.get(
+            f"/api/itineraries/{itinerary_id}/assignments"
+        ).status_code == 403
+
+
+def test_list_tourist_assignments_without_token_returns_401(anonymous_client):
+    assert anonymous_client.get("/api/users/1/assignments").status_code == 401
+
+
+def test_list_tourist_assignments_as_another_tourist_returns_403(
+    client, as_user, create_itinerary
+):
+    itinerary_id = create_itinerary()
+    ada = _create_tourist(client, "ada@example.com")
+    bob = _create_tourist(client, "bob@example.com")
+    admin_id = _create_admin(client)
+    client.post(
+        f"/api/itineraries/{itinerary_id}/assignments/{ada}",
+        json={"admin_id": admin_id},
+    )
+    with as_user(bob):
+        assert client.get(f"/api/users/{ada}/assignments").status_code == 403
+
+
+def test_list_tourist_assignments_as_owner_returns_200(
+    client, as_user, create_itinerary
+):
+    itinerary_id = create_itinerary()
+    ada = _create_tourist(client, "ada@example.com")
+    admin_id = _create_admin(client)
+    client.post(
+        f"/api/itineraries/{itinerary_id}/assignments/{ada}",
+        json={"admin_id": admin_id},
+    )
+    with as_user(ada):
+        response = client.get(f"/api/users/{ada}/assignments")
+
+    assert response.status_code == 200
+    assert {a["itinerary_id"] for a in response.json()} == {itinerary_id}
