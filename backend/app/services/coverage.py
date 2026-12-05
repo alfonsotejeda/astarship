@@ -1,11 +1,12 @@
-"""Category Package service"""
+"""Category Package service."""
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models.category import Category
 from app.models.coverage import Coverage
 from app.models.package import Package
-from app.models.category import Category
 from app.schemas.coverage import CoverageCreate
+
 
 # Auxiliary Methods
 def get_category_or_raise(category_id: int, db:Session) -> Category:
@@ -23,8 +24,7 @@ def get_package_or_raise(package_id: int, db: Session) -> Package:
     return package
 
 def get_relation(category_id: int, package_id: int, db: Session) -> Coverage:
-    category = get_category_or_raise(category_id, db)
-    package = get_package_or_raise(package_id, db)
+    """Devuelve la relación categoría-paquete si existe."""
     return db.get(Coverage, (category_id, package_id))
 
 # Relationhip queries
