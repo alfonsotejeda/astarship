@@ -617,6 +617,29 @@ def test_list_visits_by_activity_as_admin_returns_200(client, visit_scenario):
     assert response.status_code == 200
 
 
+def test_list_visits_by_itinerary_without_token_returns_401(
+    anonymous_client, visit_scenario
+):
+    itinerary_id = visit_scenario["itinerary_id"]
+    assert anonymous_client.get(f"/api/visits/by_itinerary/{itinerary_id}").status_code == 401
+
+
+def test_list_visits_by_itinerary_as_tourist_returns_403(
+    client, as_user, visit_scenario
+):
+    _create(client, visit_scenario)
+    itinerary_id = visit_scenario["itinerary_id"]
+    with as_user(visit_scenario["tourist_id"]):
+        assert client.get(f"/api/visits/by_itinerary/{itinerary_id}").status_code == 403
+
+
+def test_list_visits_by_itinerary_as_admin_returns_200(client, visit_scenario):
+    _create(client, visit_scenario)
+    itinerary_id = visit_scenario["itinerary_id"]
+    response = client.get(f"/api/visits/by_itinerary/{itinerary_id}")
+    assert response.status_code == 200
+
+
 def test_list_visits_by_dates_without_token_returns_401(anonymous_client, visit_scenario):
     assert anonymous_client.get("/api/visits/by_dates/2026-03-01/2026-03-31").status_code == 401
 
