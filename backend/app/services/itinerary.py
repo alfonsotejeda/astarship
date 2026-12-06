@@ -79,6 +79,7 @@ def get_detail(db: Session, itinerary: Itinerary, user_id: int) -> ItineraryDeta
     """
     package_name, guide_name, assigned = _header(db, itinerary.id)
     return ItineraryDetail(
+        # The itinerary's own fields (id, status, dates...), copied as ItineraryRead returns them
         **ItineraryRead.model_validate(itinerary).model_dump(),
         package_name=package_name,
         package_categories=_package_categories(db, itinerary.package_id),
@@ -95,17 +96,16 @@ def _header(db: Session, itinerary_id: int) -> tuple[str, str, bool]:
 
     Both joins are many-to-one, and the assignments only go into an EXISTS, so it is one row.
     """
-    assigned = select(Assignment).where(Assignment.itinerary_id == Itinerary.id).exists()
+    has_assignment = select(Assignment).where(Assignment.itinerary_id == Itinerary.id).exists()
     statement = (
-        select(Package.name, User.name, assigned)
+        select(Package.name, User.name, has_assignment)
         .select_from(Itinerary)
         .join(Package, Package.id == Itinerary.package_id)
         # A guide is a user with the same id, and the name lives in users
         .join(User, User.id == Itinerary.guide_id)
         .where(Itinerary.id == itinerary_id)
     )
-    package_name, guide_name, is_assigned = db.execute(statement).one()
-    return package_name, guide_name, is_assigned
+    return db.execute(statement).tuples().one()
 
 
 def _package_categories(db: Session, package_id: int) -> list[str]:

@@ -233,11 +233,11 @@ def _counting_queries(db_session, call):
 
 
 @pytest.fixture
-def detail(db_session, owners, create_itinerary, insert_activity):
-    """Return a function that builds an itinerary's detail as seen by a user (its guide by default).
+def make_itinerary(db_session, owners, create_itinerary, insert_activity):
+    """Return a function that stores an itinerary of the owners and returns it freshly loaded.
 
-    The owners' package covers Museums and Beaches but not Nightlife. Itineraries get the
-    proportions and stops they are given, and an assignment if `assigned_status` is set.
+    The owners' package covers Museums and Beaches but not Nightlife. Each itinerary gets the
+    proportions and stops it is given, and an assignment if `assigned_status` is set.
     """
     insert_activity("Hike")  # also stores the `hike` activity type
     db_session.add(ActivityType(code="visit", name="Visit"))
@@ -255,7 +255,7 @@ def detail(db_session, owners, create_itinerary, insert_activity):
         TouristCreate(name="Tom", role="tourist", email="tom@example.com", password="x", age=30),
     )
 
-    def build(proportions=(), stops=0, assigned_status=None, user_id=None):
+    def make(proportions=(), stops=0, assigned_status=None):
         itinerary_id = create_itinerary(activity_count=stops)
         for code, value in proportions:
             db_session.add(
@@ -276,53 +276,73 @@ def detail(db_session, owners, create_itinerary, insert_activity):
             )
         db_session.commit()
         db_session.expire_all()  # forget what is loaded, as a new request would
-        itinerary = itinerary_service.get_itinerary(db_session, itinerary_id)
-        viewer_id = owners["guide_id"] if user_id is None else user_id
-        return _counting_queries(
-            db_session, lambda: itinerary_service.get_detail(db_session, itinerary, viewer_id)
-        )
+        return itinerary_service.get_itinerary(db_session, itinerary_id)
 
-    return build
+    return make
 
 
-def test_get_detail_returns_the_names_and_parameters_of_the_itinerary(detail, owners):
+def test_get_detail_returns_the_names_and_parameters_of_the_itinerary(
+    db_session, owners, make_itinerary
+):
     # Another itinerary with its own proportions and assignment, which must not leak in
-    detail(proportions=[("hike", 100)], assigned_status=AssignmentStatus.ASSIGNED)
+    make_itinerary(proportions=[("hike", 100)], assigned_status=AssignmentStatus.ASSIGNED)
+    itinerary = make_itinerary(proportions=[("visit", 60), ("hike", 40)], stops=2)
 
-    result, _ = detail(proportions=[("visit", 60), ("hike", 40)], stops=2)
+    detail = itinerary_service.get_detail(db_session, itinerary, owners["guide_id"])
 
-    assert (result.package_id, result.guide_id) == (owners["package_id"], owners["guide_id"])
-    assert (result.package_name, result.guide_name) == ("Andes", "Gil")
-    assert result.package_categories == ["Beaches", "Museums"]
-    assert [(p.activity_type_code, p.value) for p in result.proportion_types] == [
+    assert (detail.package_id, detail.guide_id) == (owners["package_id"], owners["guide_id"])
+    assert (detail.package_name, detail.guide_name) == ("Andes", "Gil")
+    assert detail.package_categories == ["Beaches", "Museums"]
+    assert [(p.activity_type_code, p.value) for p in detail.proportion_types] == [
         ("hike", 40),
         ("visit", 60),
     ]
-    assert result.assigned is False
-    assert [len(day.stops) for day in result.days] == [2]
+    assert detail.assigned is False
+    assert [len(day.stops) for day in detail.days] == [2]
 
 
-def test_get_detail_is_mine_only_for_the_guide_who_generated_it(detail, reviewer_id):
-    mine, _ = detail()
-    theirs, _ = detail(user_id=reviewer_id)
+def test_get_detail_is_mine_only_for_the_guide_who_generated_it(
+    db_session, owners, reviewer_id, make_itinerary
+):
+    itinerary = make_itinerary()
 
-    assert mine.is_mine is True
-    assert theirs.is_mine is False
+    as_its_guide = itinerary_service.get_detail(db_session, itinerary, owners["guide_id"])
+    as_another_guide = itinerary_service.get_detail(db_session, itinerary, reviewer_id)
+
+    assert as_its_guide.is_mine is True
+    assert as_another_guide.is_mine is False
 
 
 @pytest.mark.parametrize("status", list(AssignmentStatus))
-def test_get_detail_is_assigned_whatever_the_tourist_progress(detail, status):
-    result, _ = detail(assigned_status=status)
+def test_get_detail_is_assigned_whatever_the_tourist_progress(
+    db_session, owners, make_itinerary, status
+):
+    itinerary = make_itinerary(assigned_status=status)
 
-    assert result.assigned is True
+    detail = itinerary_service.get_detail(db_session, itinerary, owners["guide_id"])
+
+    assert detail.assigned is True
 
 
-def test_get_detail_takes_four_queries_however_big_the_itinerary(detail):
-    _, empty = detail()
-    _, full = detail(
-        proportions=[("hike", 50), ("visit", 50)],
-        stops=5,
-        assigned_status=AssignmentStatus.ASSIGNED,
+def test_get_detail_takes_four_queries_however_big_the_itinerary(
+    db_session, owners, make_itinerary
+):
+    def queries_for(**contents):
+        # Made right before counting: making another one expires it, and reloading it
+        # would add a query of its own
+        itinerary = make_itinerary(**contents)
+        _, count = _counting_queries(
+            db_session,
+            lambda: itinerary_service.get_detail(db_session, itinerary, owners["guide_id"]),
+        )
+        return count
+
+    assert queries_for() == 4
+    assert (
+        queries_for(
+            proportions=[("hike", 50), ("visit", 50)],
+            stops=5,
+            assigned_status=AssignmentStatus.ASSIGNED,
+        )
+        == 4
     )
-
-    assert empty == full == 4
