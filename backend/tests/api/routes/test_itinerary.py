@@ -1,7 +1,10 @@
 """Tests for the itinerary routes."""
 
+from datetime import date
+
 import pytest
 
+from app.models.itinerary import Itinerary
 from app.models.status import ItineraryStatus, ReviewStatus
 from app.schemas.activity import ActivityCreate
 from app.schemas.activity_type import ActivityTypeCreate
@@ -326,6 +329,22 @@ def test_get_itinerary_returns_the_generated_stops_by_day(client, generate):
     assert returned == planned
 
 
+def test_get_itinerary_returns_its_header_as_seen_by_who_asks(client, as_user, generate, guide_id):
+    itinerary_id = generate().json()["id"]
+
+    with as_user(guide_id):
+        mine = client.get(f"/api/itineraries/{itinerary_id}").json()
+    theirs = client.get(f"/api/itineraries/{itinerary_id}").json()  # as the admin
+
+    assert (mine["is_mine"], theirs["is_mine"]) == (True, False)
+    assert (mine["package_name"], mine["guide_name"]) == ("Andes", "Gil")
+    assert mine["assigned"] is False
+    assert mine["proportion_types"] == [
+        {"activity_type_code": "show", "value": 50},
+        {"activity_type_code": "walk", "value": 50},
+    ]
+
+
 def test_get_itinerary_returns_404_when_missing(client):
     response = client.get("/api/itineraries/999")
 
@@ -391,9 +410,11 @@ def test_list_itineraries_filters_by_status(client, create_itinerary):
 
 
 def test_review_queue_of_a_validator_guide_lists_pending_itineraries(
-    client, as_user, itinerary_owners, create_itinerary
+    client, as_user, db_session, itinerary_owners, create_itinerary
 ):
     pending_id = create_itinerary()
+    db_session.get(Itinerary, pending_id).submitted_date = date.today()
+    db_session.commit()
     create_itinerary(status=ItineraryStatus.VALIDATED)
     reviewer_id = _create_guide(client, email="gus@example.com")
     client.put(

@@ -42,9 +42,11 @@ from app.models.activity_type import ActivityType
 from app.models.attraction import Attraction
 from app.models.authorization import Authorization
 from app.models.category import Category
+from app.models.coverage import Coverage
 from app.models.itinerary import Itinerary
 from app.models.itinerary_composition import ItineraryComposition
 from app.models.package import Package
+from app.models.proportion_type import ProportionType
 from app.models.status import ItineraryStatus, ReviewStatus
 from app.models.user import operations_manager, tourist  # noqa: F401
 from app.models.user.admin import Admin
@@ -129,6 +131,7 @@ def _seed(db: Session) -> None:
     db.add(package)
     db.flush()
     db.add(Authorization(guide_id=guide.id, package_id=package.id, can_generate=True))
+    db.add_all(Coverage(package_id=package.id, category_id=c.id) for c in (culture, food))
 
     itinerary = Itinerary(
         creation_date=date.today(),
@@ -139,6 +142,11 @@ def _seed(db: Session) -> None:
     )
     db.add(itinerary)
     db.flush()
+    # The proportions the guide asked for when generating it, as the detail screen shows them
+    db.add_all(
+        ProportionType(itinerary_id=itinerary.id, activity_type_code=code, value=value)
+        for code, value in ((visit.code, 70), (workshop.code, 30))
+    )
     stops = [
         (museum_visit, 1, 1, time(9)),
         (ceramics, 1, 2, time(12)),

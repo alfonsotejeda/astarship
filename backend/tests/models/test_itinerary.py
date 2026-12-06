@@ -13,6 +13,7 @@ def test_expected_columns():
     assert columns == {
         "id",
         "creation_date",
+        "submitted_date",
         "activity_count",
         "status",
         "package_id",

@@ -33,6 +33,7 @@ class ItineraryRead(ORMSchema):
 
     id: int
     creation_date: date
+    submitted_date: date | None = None
     status: ItineraryStatus
     activity_count: int
     package_id: int
@@ -65,8 +66,15 @@ class ItineraryDay(BaseModel):
 
 
 class ItineraryDetail(ItineraryRead):
-    """An itinerary with its stops grouped by day."""
+    """An itinerary with what its detail screen shows: names, parameters and stops by day."""
 
+    package_name: str
+    package_categories: list[str]
+    guide_name: str
+    is_mine: bool
+    # True once the itinerary has been assigned to a tourist, whatever their progress
+    assigned: bool
+    proportion_types: list[ProportionTypeParam]
     days: list[ItineraryDay]
 
 
