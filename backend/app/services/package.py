@@ -1,7 +1,7 @@
 """Package service."""
 
 from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.category import Category
 from app.models.coverage import Coverage
@@ -11,16 +11,26 @@ from app.schemas.package import PackageCategoriesUpdate, PackageCreate, PackageU
 
 
 def list_packages(db: Session, status: ReviewStatus | None = None) -> list[Package]:
-    """Return all packages, optionally only those with the given status."""
-    statement = select(Package)
+    """Return all packages, optionally only those with the given status.
+
+    PackageRead serializes categories, so without selectinload listing N packages
+    triggers N extra queries (one per package). selectinload fetches all covered
+    categories in a single extra query, so the list takes a constant number of
+    queries no matter how many packages there are.
+    """
+    statement = select(Package).options(selectinload(Package.categories))
     if status is not None:
         statement = statement.where(Package.status == status)
     return list(db.scalars(statement))
 
 
 def get_package(db: Session, package_id: int) -> Package | None:
-    """Return a package by id, or None if it doesn't exist."""
-    return db.get(Package, package_id)
+    """Return a package by id, or None if it doesn't exist.
+
+    PackageRead serializes categories, so they are fetched together with the
+    package instead of being lazy-loaded in a separate query.
+    """
+    return db.get(Package, package_id, options=[selectinload(Package.categories)])
 
 
 def find_package_by_name_destination(

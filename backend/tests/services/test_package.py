@@ -1,10 +1,17 @@
 """Tests for the package service."""
 
+from sqlalchemy import event
+
 import pytest
 
 from app.models.status import ReviewStatus
 from app.schemas.category import CategoryCreate
-from app.schemas.package import PackageCategoriesUpdate, PackageCreate, PackageUpdate
+from app.schemas.package import (
+    PackageCategoriesUpdate,
+    PackageCreate,
+    PackageRead,
+    PackageUpdate,
+)
 from app.schemas.user import AdminCreate
 from app.services import category as category_service
 from app.services import package as package_service
@@ -212,3 +219,55 @@ def test_set_package_categories_with_unknown_category_raises_and_changes_nothing
     db_session.refresh(package)
     assert _category_ids(package) == set(category_ids[:1])
     assert package.status is ReviewStatus.APPROVED
+
+
+@pytest.fixture
+def insert_package(db_session, admin_id, category_ids):
+    """Create a package covered by two categories and return it."""
+
+    def insert(name="Europa Capitales", destination="París"):
+        package = package_service.create_package(
+            db_session,
+            PackageCreate(name=name, destination=destination, admin_id=admin_id),
+        )
+        package_service.set_package_categories(
+            db_session,
+            package,
+            PackageCategoriesUpdate(category_ids=category_ids[:2]),
+        )
+        return package
+
+    return insert
+
+
+def _queries_to_read_packages(db_session) -> int:
+    """Count the SQL queries of listing the packages as the API returns them."""
+    engine = db_session.get_bind()
+    queries = []
+
+    def record(*args):
+        queries.append(args[2])
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        db_session.expire_all()  # forget what is loaded, as a new request would
+        for package in package_service.list_packages(db_session):
+            PackageRead.model_validate(package)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    return len(queries)
+
+
+def test_listing_packages_takes_the_same_queries_however_many_there_are(
+    db_session, insert_package
+):
+    insert_package("A", "Roma")
+    insert_package("B", "Roma")
+    db_session.commit()
+    with_two = _queries_to_read_packages(db_session)
+
+    insert_package("C", "París")
+    insert_package("D", "Lisboa")
+    db_session.commit()
+
+    assert _queries_to_read_packages(db_session) == with_two
