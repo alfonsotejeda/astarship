@@ -14,7 +14,7 @@ class ReviewStatus(StrEnum):
 
 
 class ValidationResult(StrEnum):
-    """Outcome of an activity validation; it decides the activity's final status."""
+    """Outcome of an activity or package validation; it decides the entity's final status."""
 
     APPROVED = "approved"
     REJECTED = "rejected"
@@ -42,6 +42,13 @@ class AssignmentStatus(StrEnum):
     ASSIGNED = "assigned"
     IN_PROGRESS = "in_progress"
     FINISHED = "finished"
+
+
+class VisitStatus(StrEnum):
+    """Outcome of a tourist's visit to an activity."""
+
+    DONE = "done"
+    SKIPPED = "skipped"
 
 
 class ModificationRequestStatus(StrEnum):

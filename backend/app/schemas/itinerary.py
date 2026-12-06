@@ -33,6 +33,7 @@ class ItineraryRead(ORMSchema):
 
     id: int
     creation_date: date
+    submitted_date: date | None = None
     status: ItineraryStatus
     activity_count: int
     package_id: int

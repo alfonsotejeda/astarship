@@ -98,6 +98,8 @@ def _create_with_status(db_session, owners, status, creation_date=date(2026, 1, 
         ItineraryCreate(creation_date=creation_date, activity_count=2, **owners),
     )
     itinerary.status = status
+    if status is ItineraryStatus.PENDING:
+        itinerary.submitted_date = creation_date
     db_session.commit()
     return itinerary.id
 
