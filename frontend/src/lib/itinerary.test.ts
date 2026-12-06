@@ -8,6 +8,7 @@ import {
   exportItinerary,
   guideOptions,
   isBalanced,
+  isMine,
   itineraryStatus,
   listStatus,
   matchesSearch,
@@ -78,7 +79,7 @@ function detail(overrides: Partial<ItineraryDetail> = {}): ItineraryDetail {
     id: 12,
     status: "approved",
     assigned: false,
-    generated_at: "2026-10-01T10:00:00",
+    creation_date: "2026-10-01",
     submitted_date: "2026-10-02T10:00:00",
     activity_count: 2,
     package_id: 10,
@@ -146,6 +147,8 @@ describe("lib/itinerary", () => {
 
   it("formatea el día y calcula el esfuerzo máximo", () => {
     expect(dayLabel(day)).toBe("Día 1 · 14 oct");
+    // The days of an itinerary are a plan: they have a number and no date
+    expect(dayLabel({ day: 2, stops: [] })).toBe("Día 2");
     expect(
       maxDayEffort([
         day,
@@ -163,6 +166,23 @@ describe("lib/itinerary", () => {
     expect(listStatus(summary({ status: "approved", assigned: true }))).toBe("assigned");
     expect(isBalanced(summary({ criteria_met: 3, criteria_total: 3 }))).toBe(true);
     expect(isBalanced(summary({ criteria_met: 2, criteria_total: 3 }))).toBe(false);
+    // Unknown until the API checks the criteria: not balanced, not "0 of 0"
+    expect(isBalanced(summary({ criteria_met: undefined, criteria_total: undefined }))).toBe(false);
+  });
+
+  it("sabe si un itinerario es tuyo aunque la API no lo diga", () => {
+    expect(isMine(summary({ guide_id: 20, is_mine: undefined }), 20)).toBe(true);
+    expect(isMine(summary({ guide_id: 20, is_mine: undefined }), 21)).toBe(false);
+    // When the API does say it, it has the last word
+    expect(isMine(summary({ guide_id: 20, is_mine: false }), 20)).toBe(false);
+  });
+
+  it("no inventa nombres ni coincidencias cuando la API no los trae", () => {
+    const item = summary({ id: 1, package_id: 12, package_name: undefined, guide_id: 22, guide_name: undefined });
+
+    expect(packageOptions([item], "Todos")[1]).toEqual({ value: "12", label: "Paquete 12" });
+    expect(guideOptions([item])[1]).toEqual({ value: "22", label: "Guía 22" });
+    expect(matchesSearch(item, "undefined")).toBe(false);
   });
 
   it("construye las opciones de paquete y guía sin duplicados", () => {
@@ -199,6 +219,8 @@ describe("lib/itinerary", () => {
       summary({ id: 2, review: "validate", submitted_date: "2026-10-02" }),
       summary({ id: 3, review: "validate", submitted_date: "2026-10-02" }),
       summary({ id: 1, review: null, submitted_date: "2026-10-01" }),
+      // Without `review` the API hasn't said the user can review it
+      summary({ id: 5, review: undefined, submitted_date: "2026-10-01" }),
     ]);
 
     expect(queue.map(item => item.id)).toEqual([2, 3, 4]);

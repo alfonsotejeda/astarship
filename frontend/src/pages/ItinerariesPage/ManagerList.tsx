@@ -171,14 +171,14 @@ function ReviewQueue({ queue }: { queue: ItinerarySummary[] }) {
               key={item.id}
               itinerary={{
                 id: formatItineraryCode(item.id),
-                package: item.package_name,
+                package: item.package_name ?? `Paquete ${item.package_id}`,
                 status: itineraryStatus(item),
                 creator: item.guide_name,
                 date: formatDate(item.submitted_date ?? item.creation_date),
                 days: item.days,
                 activities: item.activity_count,
                 effort: item.effort,
-                params: proportionText(item.proportion_types),
+                params: item.proportion_types && proportionText(item.proportion_types),
               }}
               actions={
                 <div className="itineraries__card-actions">

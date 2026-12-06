@@ -1,9 +1,11 @@
 import { useNavigate, useSearchParams } from "react-router";
+import { useCurrentUser } from "@/app/providers/auth/AuthContext";
 import { Button } from "@/components/Button/Button";
 import { PageHeader } from "@/components/PageHeader/PageHeader";
 import { LoadError, LoadingPanel } from "@/components/QueryStatus/QueryStatus";
 import { Tabs } from "@/components/Tabs/Tabs";
 import { useItineraries } from "@/lib/api/itineraries";
+import { isMine } from "@/lib/itinerary";
 import { ItinerariesTable } from "./ItinerariesTable";
 
 type GuideTab = "all" | "mine" | "others";
@@ -20,6 +22,7 @@ function toTab(value: string | null): GuideTab {
 
 export function GuideList() {
   const navigate = useNavigate();
+  const user = useCurrentUser();
   const [searchParams, setSearchParams] = useSearchParams();
   const itineraries = useItineraries();
   const tab = toTab(searchParams.get("tab"));
@@ -54,7 +57,8 @@ export function GuideList() {
     );
   }
 
-  const all = itineraries.data;
+  // Filled in here, so the tabs and the table's «Tú» badge agree
+  const all = itineraries.data.map(item => ({ ...item, is_mine: isMine(item, user.id) }));
   const mine = all.filter(item => item.is_mine);
   const others = all.filter(item => !item.is_mine);
   const items = tab === "mine" ? mine : tab === "others" ? others : all;

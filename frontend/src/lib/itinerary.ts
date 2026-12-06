@@ -32,7 +32,7 @@ export const CRITERION_LABEL: Record<CriterionKey, string> = {
 };
 
 // «Asignado» is derived: an approved itinerary with an assignment
-export function itineraryStatus(item: { status: ItineraryStatus; assigned: boolean }): ReviewStatus | AssignmentStatus {
+export function itineraryStatus(item: { status: ItineraryStatus; assigned?: boolean }): ReviewStatus | AssignmentStatus {
   return item.assigned ? "asignado" : ITINERARY_STATUS[item.status];
 }
 
@@ -57,8 +57,9 @@ export function toStops(day: ItineraryDay): RouteStop[] {
   }));
 }
 
+// An itinerary's days have no date; the catalog's sample route gives them one
 export function dayLabel(day: ItineraryDay) {
-  return `Día ${day.day} · ${formatShortDate(day.date)}`;
+  return day.date ? `Día ${day.day} · ${formatShortDate(day.date)}` : `Día ${day.day}`;
 }
 
 // Same points as RouteTimeline: the busiest day fills the bar, so every day shares the scale
@@ -116,28 +117,35 @@ export function listStatus(item: ItinerarySummary): ListStatus {
   return item.assigned ? "assigned" : item.status;
 }
 
+// Unknown until the API checks the criteria of each itinerary (#337, phase 2)
+// The list doesn't return it yet (#337, phase 2): an itinerary is yours if you generated it
+export function isMine(item: ItinerarySummary, userId: number) {
+  return item.is_mine ?? item.guide_id === userId;
+}
+
 export function isBalanced(item: ItinerarySummary) {
-  return item.criteria_met === item.criteria_total;
+  return item.criteria_total !== undefined && item.criteria_met === item.criteria_total;
 }
 
 export function packageOptions(items: ItinerarySummary[], allLabel: string) {
-  const packages = new Map(items.map(item => [String(item.package_id), item.package_name]));
+  const packages = new Map(items.map(item => [String(item.package_id), item.package_name ?? `Paquete ${item.package_id}`]));
   return [{ value: "", label: allLabel }, ...[...packages].map(([value, label]) => ({ value, label }))];
 }
 
 export function guideOptions(items: ItinerarySummary[]) {
-  const guides = new Map(items.map(item => [String(item.guide_id), item.guide_name]));
+  const guides = new Map(items.map(item => [String(item.guide_id), item.guide_name ?? `Guía ${item.guide_id}`]));
   return [{ value: "", label: "Todos" }, ...[...guides].map(([value, label]) => ({ value, label }))];
 }
 
 export function matchesSearch(item: ItinerarySummary, query: string) {
-  const text = `${formatItineraryCode(item.id)} ${item.package_name} ${item.guide_name}`.toLowerCase();
+  const text = `${formatItineraryCode(item.id)} ${item.package_name ?? ""} ${item.guide_name ?? ""}`.toLowerCase();
   return text.includes(query.trim().toLowerCase());
 }
 
 // What the current user can review, oldest submission first
 export function reviewQueue(items: ItinerarySummary[]) {
   return items
-    .filter(item => item.review !== null)
+    // Without `review` the API hasn't said what the user can do with it: not in the queue
+    .filter(item => item.review != null)
     .sort((a, b) => (a.submitted_date ?? "").localeCompare(b.submitted_date ?? "") || a.id - b.id);
 }

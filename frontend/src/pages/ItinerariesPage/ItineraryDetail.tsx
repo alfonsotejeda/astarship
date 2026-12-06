@@ -116,12 +116,12 @@ export function ItineraryDetail({ id }: { id: number }) {
     <>
       <PageHeader
         title={`${code} · ${data.package_name}`}
-        subtitle={`Generado por ${data.guide_name} · ${formatDate(data.generated_at)} · ${data.days.length} días · ${data.activity_count} actividades`}
+        subtitle={`Generado por ${data.guide_name} · ${formatDate(data.creation_date)} · ${data.days.length} días · ${data.activity_count} actividades`}
         breadcrumbs={breadcrumbs}
         status={
           <>
             <StatusPill status={itineraryStatus(data)} />
-            {data.replaces_id !== null && <Badge>Sustituye a {formatItineraryCode(data.replaces_id)}</Badge>}
+            {data.replaces_id != null && <Badge>Sustituye a {formatItineraryCode(data.replaces_id)}</Badge>}
           </>
         }
         actions={
@@ -154,9 +154,13 @@ export function ItineraryDetail({ id }: { id: number }) {
         </div>
 
         <div className="itineraries__side">
-          <Panel>
-            <CriteriaCheck items={toCriteria(data.criteria)} />
-          </Panel>
+          {/* Criteria and history are still to come from the API (#337, phase 2): no panel
+              is better than an empty one that reads as "none failed" or "the first one" */}
+          {data.criteria && (
+            <Panel>
+              <CriteriaCheck items={toCriteria(data.criteria)} />
+            </Panel>
+          )}
 
           {data.review && (
             <ReviewPanel key={data.id} id={`review-${data.id}`} onSubmit={handleReview}>
@@ -166,7 +170,7 @@ export function ItineraryDetail({ id }: { id: number }) {
             </ReviewPanel>
           )}
 
-          <HistoryPanel history={data.history} />
+          {data.history && <HistoryPanel history={data.history} />}
         </div>
       </div>
 
@@ -180,8 +184,11 @@ function ParamsPanel({ itinerary }: { itinerary: Detail }) {
     { key: "Proporción", value: proportionText(itinerary.proportion_types) },
     { key: "Total", value: `${itinerary.activity_count} actividades` },
     { key: "Días", value: String(itinerary.days.length) },
-    { key: "Esfuerzo alto", value: itinerary.avoid_late_high_effort ? "Evitar tras 17:00" : "Sin límite" },
   ];
+  // Not stored yet: better left out than shown as "Sin límite" without knowing
+  if (itinerary.avoid_late_high_effort !== undefined) {
+    params.push({ key: "Esfuerzo alto", value: itinerary.avoid_late_high_effort ? "Evitar tras 17:00" : "Sin límite" });
+  }
 
   return (
     <Panel title="Parámetros usados" subtitle={`Los fijó ${itinerary.guide_name} al generar.`}>

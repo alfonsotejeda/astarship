@@ -186,14 +186,14 @@ function AssignContent({ packages, itineraries, groups }: AssignContentProps) {
               <ItineraryCard
                 itinerary={{
                   id: code,
-                  package: itinerary.package_name,
+                  package: itinerary.package_name ?? `Paquete ${itinerary.package_id}`,
                   status: itineraryStatus(itinerary),
                   creator: itinerary.guide_name,
                   date: formatDate(itinerary.submitted_date ?? itinerary.creation_date),
                   days: itinerary.days,
                   activities: itinerary.activity_count,
                   effort: itinerary.effort,
-                  params: proportionText(itinerary.proportion_types),
+                  params: itinerary.proportion_types && proportionText(itinerary.proportion_types),
                 }}
                 onClick={() => navigate(`/itineraries/${itinerary.id}`)}
               />
