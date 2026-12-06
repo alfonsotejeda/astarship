@@ -1,12 +1,24 @@
 """Itinerary service."""
 
+from itertools import groupby
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models.activity import Activity
+from app.models.attraction import Attraction
 from app.models.authorization import Authorization
 from app.models.itinerary import Itinerary
+from app.models.itinerary_composition import ItineraryComposition
 from app.models.status import ItineraryStatus
-from app.schemas.itinerary import ItineraryCreate, ItineraryUpdate
+from app.schemas.itinerary import (
+    ItineraryCreate,
+    ItineraryDay,
+    ItineraryDetail,
+    ItineraryRead,
+    ItineraryStop,
+    ItineraryUpdate,
+)
 
 
 def list_itineraries(db: Session, status: ItineraryStatus | None = None) -> list[Itinerary]:
@@ -46,6 +58,53 @@ def list_validated(db: Session) -> list[Itinerary]:
 def get_itinerary(db: Session, itinerary_id: int) -> Itinerary | None:
     """Return an itinerary by id, or None if it doesn't exist."""
     return db.get(Itinerary, itinerary_id)
+
+
+def get_detail(db: Session, itinerary: Itinerary) -> ItineraryDetail:
+    """Return the itinerary with its stops grouped by day."""
+    return ItineraryDetail(
+        **ItineraryRead.model_validate(itinerary).model_dump(),
+        days=list_days(db, itinerary.id),
+    )
+
+
+def list_days(db: Session, itinerary_id: int) -> list[ItineraryDay]:
+    """Return the stops of an itinerary grouped by day, each day in the order it is visited.
+
+    One query joins each stop to its activity and the activity to its attraction. Both joins
+    are many-to-one, so they add columns without repeating rows, and nothing is left to load
+    stop by stop afterwards (N+1).
+    """
+    statement = (
+        select(ItineraryComposition, Activity, Attraction.name)
+        .join(Activity, Activity.id == ItineraryComposition.activity_id)
+        .join(Attraction, Attraction.id == Activity.attraction_id)
+        .where(ItineraryComposition.itinerary_id == itinerary_id)
+        .order_by(ItineraryComposition.day, ItineraryComposition.order)
+    )
+    rows = db.execute(statement).all()
+    # The rows come sorted by day, so each day is one run of consecutive rows
+    return [
+        ItineraryDay(day=day, stops=[_stop(*row) for row in group])
+        for day, group in groupby(rows, key=lambda row: row[0].day)
+    ]
+
+
+def _stop(
+    composition: ItineraryComposition, activity: Activity, attraction_name: str
+) -> ItineraryStop:
+    """Build a stop from one row of the join."""
+    return ItineraryStop(
+        activity_id=activity.id,
+        order=composition.order,
+        start_time=composition.start_time,
+        activity_name=activity.name,
+        attraction_id=activity.attraction_id,
+        attraction_name=attraction_name,
+        activity_type_code=activity.activity_type_code,
+        effort_level=activity.effort_level,
+        duration_minutes=activity.duration,
+    )
 
 
 def create_itinerary(db: Session, data: ItineraryCreate) -> Itinerary:

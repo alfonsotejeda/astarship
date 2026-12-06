@@ -307,6 +307,25 @@ def test_list_itineraries_includes_created_itinerary(client, create_itinerary):
     assert any(i["activity_count"] == 2 for i in response.json())
 
 
+def test_get_itinerary_returns_the_generated_stops_by_day(client, generate):
+    created = generate().json()
+
+    response = client.get(f"/api/itineraries/{created['id']}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == created["id"]
+    returned = [
+        (day["day"], stop["order"], stop["activity_id"], stop["start_time"])
+        for day in body["days"]
+        for stop in day["stops"]
+    ]
+    planned = sorted(
+        (c["day"], c["order"], c["activity_id"], c["start_time"]) for c in created["compositions"]
+    )
+    assert returned == planned
+
+
 def test_get_itinerary_returns_404_when_missing(client):
     response = client.get("/api/itineraries/999")
 
