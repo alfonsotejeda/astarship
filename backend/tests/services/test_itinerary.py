@@ -1,9 +1,12 @@
 """Tests for the itinerary service."""
 
-from datetime import date
+from datetime import date, time
 
 import pytest
+from sqlalchemy import event
 
+from app.models.attraction import Attraction
+from app.models.itinerary_composition import ItineraryComposition
 from app.models.status import ItineraryStatus
 from app.schemas.authorization import AuthorizationUpsert
 from app.schemas.itinerary import ItineraryCreate, ItineraryUpdate
@@ -141,3 +144,73 @@ def test_list_validated_returns_the_validated_ones(db_session, owners):
     queue = itinerary_service.list_validated(db_session)
 
     assert [itinerary.id for itinerary in queue] == [validated]
+
+
+def _add_stop(db_session, itinerary_id, activity, day, order, start_time):
+    db_session.add(
+        ItineraryComposition(
+            itinerary_id=itinerary_id,
+            activity_id=activity.id,
+            day=day,
+            order=order,
+            start_time=start_time,
+        )
+    )
+    db_session.commit()
+
+
+def test_list_days_groups_the_stops_by_day_in_visiting_order(
+    db_session, create_itinerary, insert_activity
+):
+    itinerary_id = create_itinerary(activity_count=3)
+    other_id = create_itinerary(activity_count=1)
+    hike, museum, concert = (insert_activity(name) for name in ("Hike", "Museum", "Concert"))
+    gallery = Attraction(name="Gallery", address="Street 2", latitude=20.01, longitude=-76.0)
+    db_session.add(gallery)
+    db_session.flush()
+    concert.attraction_id = gallery.id
+    # Stored out of order on purpose: the order has to come from the query
+    _add_stop(db_session, itinerary_id, concert, day=2, order=3, start_time=time(9))
+    _add_stop(db_session, itinerary_id, museum, day=1, order=2, start_time=time(11, 30))
+    _add_stop(db_session, itinerary_id, hike, day=1, order=1, start_time=time(9))
+    _add_stop(db_session, other_id, hike, day=1, order=1, start_time=time(8))
+
+    days = itinerary_service.list_days(db_session, itinerary_id)
+
+    assert [(day.day, [stop.activity_name for stop in day.stops]) for day in days] == [
+        (1, ["Hike", "Museum"]),
+        (2, ["Concert"]),
+    ]
+    stop = days[1].stops[0]
+    assert (stop.activity_id, stop.order, stop.start_time) == (concert.id, 3, time(9))
+    assert (stop.attraction_id, stop.attraction_name) == (gallery.id, "Gallery")
+    assert (stop.activity_type_code, stop.effort_level, stop.duration_minutes) == ("hike", 3, 60)
+
+
+def test_list_days_is_empty_for_an_itinerary_without_stops(db_session, create_itinerary):
+    assert itinerary_service.list_days(db_session, create_itinerary()) == []
+
+
+def test_list_days_takes_one_query_however_many_stops(
+    db_session, create_itinerary, insert_activity
+):
+    itinerary_id = create_itinerary(activity_count=4)
+    for order in range(1, 5):
+        activity = insert_activity(f"Stop {order}")
+        day = 1 if order <= 2 else 2
+        _add_stop(db_session, itinerary_id, activity, day, order, time(8 + order))
+    engine = db_session.get_bind()
+    queries = []
+
+    def record(*args):
+        queries.append(args[2])
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        db_session.expire_all()  # forget what is loaded, as a new request would
+        days = itinerary_service.list_days(db_session, itinerary_id)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+    assert sum(len(day.stops) for day in days) == 4
+    assert len(queries) == 1
