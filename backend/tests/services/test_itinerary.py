@@ -3,14 +3,19 @@
 from datetime import date, time
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, select
 
+from app.models.activity_type import ActivityType
+from app.models.assignment import Assignment
 from app.models.attraction import Attraction
+from app.models.category import Category
+from app.models.coverage import Coverage
 from app.models.itinerary_composition import ItineraryComposition
-from app.models.status import ItineraryStatus
+from app.models.proportion_type import ProportionType
+from app.models.status import AssignmentStatus, ItineraryStatus
 from app.schemas.authorization import AuthorizationUpsert
 from app.schemas.itinerary import ItineraryCreate, ItineraryUpdate
-from app.schemas.user import GuideCreate
+from app.schemas.user import AdminCreate, GuideCreate, TouristCreate
 from app.services import authorization as authorization_service
 from app.services import itinerary as itinerary_service
 from app.services import package as package_service
@@ -201,6 +206,18 @@ def test_list_days_takes_one_query_however_many_stops(
         activity = insert_activity(f"Stop {order}")
         day = 1 if order <= 2 else 2
         _add_stop(db_session, itinerary_id, activity, day, order, time(8 + order))
+    db_session.expire_all()  # forget what is loaded, as a new request would
+
+    days, queries = _counting_queries(
+        db_session, lambda: itinerary_service.list_days(db_session, itinerary_id)
+    )
+
+    assert sum(len(day.stops) for day in days) == 4
+    assert queries == 1
+
+
+def _counting_queries(db_session, call):
+    """Run the call and return its result with how many SQL statements it sent."""
     engine = db_session.get_bind()
     queries = []
 
@@ -209,10 +226,103 @@ def test_list_days_takes_one_query_however_many_stops(
 
     event.listen(engine, "before_cursor_execute", record)
     try:
-        db_session.expire_all()  # forget what is loaded, as a new request would
-        days = itinerary_service.list_days(db_session, itinerary_id)
+        result = call()
     finally:
         event.remove(engine, "before_cursor_execute", record)
+    return result, len(queries)
 
-    assert sum(len(day.stops) for day in days) == 4
-    assert len(queries) == 1
+
+@pytest.fixture
+def detail(db_session, owners, create_itinerary, insert_activity):
+    """Return a function that builds an itinerary's detail as seen by a user (its guide by default).
+
+    The owners' package covers Museums and Beaches but not Nightlife. Itineraries get the
+    proportions and stops they are given, and an assignment if `assigned_status` is set.
+    """
+    insert_activity("Hike")  # also stores the `hike` activity type
+    db_session.add(ActivityType(code="visit", name="Visit"))
+    for name in ("Museums", "Beaches", "Nightlife"):
+        db_session.add(Category(name=name))
+    db_session.flush()
+    for name in ("Museums", "Beaches"):
+        category_id = db_session.scalar(select(Category.id).where(Category.name == name))
+        db_session.add(Coverage(package_id=owners["package_id"], category_id=category_id))
+    admin = user_service.create_user(
+        db_session, AdminCreate(name="Ada", role="admin", email="ada@example.com", password="x")
+    )
+    tourist = user_service.create_user(
+        db_session,
+        TouristCreate(name="Tom", role="tourist", email="tom@example.com", password="x", age=30),
+    )
+
+    def build(proportions=(), stops=0, assigned_status=None, user_id=None):
+        itinerary_id = create_itinerary(activity_count=stops)
+        for code, value in proportions:
+            db_session.add(
+                ProportionType(itinerary_id=itinerary_id, activity_type_code=code, value=value)
+            )
+        for order in range(1, stops + 1):
+            # An activity appears once per itinerary, so each stop gets its own
+            activity = insert_activity(f"Stop {itinerary_id}.{order}")
+            _add_stop(db_session, itinerary_id, activity, 1, order, time(8 + order))
+        if assigned_status is not None:
+            db_session.add(
+                Assignment(
+                    itinerary_id=itinerary_id,
+                    tourist_id=tourist.id,
+                    admin_id=admin.id,
+                    status=assigned_status,
+                )
+            )
+        db_session.commit()
+        db_session.expire_all()  # forget what is loaded, as a new request would
+        itinerary = itinerary_service.get_itinerary(db_session, itinerary_id)
+        viewer_id = owners["guide_id"] if user_id is None else user_id
+        return _counting_queries(
+            db_session, lambda: itinerary_service.get_detail(db_session, itinerary, viewer_id)
+        )
+
+    return build
+
+
+def test_get_detail_returns_the_names_and_parameters_of_the_itinerary(detail, owners):
+    # Another itinerary with its own proportions and assignment, which must not leak in
+    detail(proportions=[("hike", 100)], assigned_status=AssignmentStatus.ASSIGNED)
+
+    result, _ = detail(proportions=[("visit", 60), ("hike", 40)], stops=2)
+
+    assert (result.package_id, result.guide_id) == (owners["package_id"], owners["guide_id"])
+    assert (result.package_name, result.guide_name) == ("Andes", "Gil")
+    assert result.package_categories == ["Beaches", "Museums"]
+    assert [(p.activity_type_code, p.value) for p in result.proportion_types] == [
+        ("hike", 40),
+        ("visit", 60),
+    ]
+    assert result.assigned is False
+    assert [len(day.stops) for day in result.days] == [2]
+
+
+def test_get_detail_is_mine_only_for_the_guide_who_generated_it(detail, reviewer_id):
+    mine, _ = detail()
+    theirs, _ = detail(user_id=reviewer_id)
+
+    assert mine.is_mine is True
+    assert theirs.is_mine is False
+
+
+@pytest.mark.parametrize("status", list(AssignmentStatus))
+def test_get_detail_is_assigned_whatever_the_tourist_progress(detail, status):
+    result, _ = detail(assigned_status=status)
+
+    assert result.assigned is True
+
+
+def test_get_detail_takes_four_queries_however_big_the_itinerary(detail):
+    _, empty = detail()
+    _, full = detail(
+        proportions=[("hike", 50), ("visit", 50)],
+        stops=5,
+        assigned_status=AssignmentStatus.ASSIGNED,
+    )
+
+    assert empty == full == 4

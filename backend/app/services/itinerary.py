@@ -7,11 +7,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.activity import Activity
+from app.models.assignment import Assignment
 from app.models.attraction import Attraction
 from app.models.authorization import Authorization
+from app.models.category import Category
+from app.models.coverage import Coverage
 from app.models.itinerary import Itinerary
 from app.models.itinerary_composition import ItineraryComposition
+from app.models.package import Package
+from app.models.proportion_type import ProportionType
 from app.models.status import ItineraryStatus
+from app.models.user.user import User
 from app.schemas.itinerary import (
     ItineraryCreate,
     ItineraryDay,
@@ -20,6 +26,7 @@ from app.schemas.itinerary import (
     ItineraryStop,
     ItineraryUpdate,
 )
+from app.schemas.proportion_type import ProportionTypeParam
 
 
 def list_itineraries(db: Session, status: ItineraryStatus | None = None) -> list[Itinerary]:
@@ -65,12 +72,67 @@ def get_itinerary(db: Session, itinerary_id: int) -> Itinerary | None:
     return db.get(Itinerary, itinerary_id)
 
 
-def get_detail(db: Session, itinerary: Itinerary) -> ItineraryDetail:
-    """Return the itinerary with its stops grouped by day."""
+def get_detail(db: Session, itinerary: Itinerary, user_id: int) -> ItineraryDetail:
+    """Return what the itinerary's detail screen shows, as seen by the given user.
+
+    It takes four queries however many stops, categories or proportions there are.
+    """
+    package_name, guide_name, assigned = _header(db, itinerary.id)
     return ItineraryDetail(
         **ItineraryRead.model_validate(itinerary).model_dump(),
+        package_name=package_name,
+        package_categories=_package_categories(db, itinerary.package_id),
+        guide_name=guide_name,
+        is_mine=itinerary.guide_id == user_id,
+        assigned=assigned,
+        proportion_types=_proportion_types(db, itinerary.id),
         days=list_days(db, itinerary.id),
     )
+
+
+def _header(db: Session, itinerary_id: int) -> tuple[str, str, bool]:
+    """Return the package's name, the guide's name and whether the itinerary is assigned.
+
+    Both joins are many-to-one, and the assignments only go into an EXISTS, so it is one row.
+    """
+    assigned = select(Assignment).where(Assignment.itinerary_id == Itinerary.id).exists()
+    statement = (
+        select(Package.name, User.name, assigned)
+        .select_from(Itinerary)
+        .join(Package, Package.id == Itinerary.package_id)
+        # A guide is a user with the same id, and the name lives in users
+        .join(User, User.id == Itinerary.guide_id)
+        .where(Itinerary.id == itinerary_id)
+    )
+    package_name, guide_name, is_assigned = db.execute(statement).one()
+    return package_name, guide_name, is_assigned
+
+
+def _package_categories(db: Session, package_id: int) -> list[str]:
+    """Return the names of the categories the package covers, alphabetically."""
+    statement = (
+        select(Category.name)
+        .join(Coverage, Coverage.category_id == Category.id)
+        .where(Coverage.package_id == package_id)
+        .order_by(Category.name)
+    )
+    return list(db.scalars(statement))
+
+
+def _proportion_types(db: Session, itinerary_id: int) -> list[ProportionTypeParam]:
+    """Return the activity type proportions the itinerary was generated with.
+
+    Sorted by type, so the frontend always shows them in the same order.
+    """
+    statement = (
+        select(ProportionType.activity_type_code, ProportionType.value)
+        .where(ProportionType.itinerary_id == itinerary_id)
+        .order_by(ProportionType.activity_type_code)
+    )
+    return [
+        ProportionTypeParam(activity_type_code=code, value=value)
+        for code, value in db.execute(statement)
+    ]
 
 
 def list_days(db: Session, itinerary_id: int) -> list[ItineraryDay]:

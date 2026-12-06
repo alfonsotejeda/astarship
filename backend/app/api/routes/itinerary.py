@@ -112,10 +112,14 @@ def submit_itinerary(
 
 
 @router.get("/{itinerary_id}", response_model=ItineraryDetail)
-def get_itinerary(itinerary_id: int, db: Session = Depends(get_db)) -> ItineraryDetail:
-    """Get an itinerary with its stops grouped by day."""
+def get_itinerary(
+    itinerary_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ItineraryDetail:
+    """Get an itinerary with what its detail screen shows; `is_mine` depends on who asks."""
     itinerary = _get_itinerary_or_404(db, itinerary_id)
-    return itinerary_service.get_detail(db, itinerary)
+    return itinerary_service.get_detail(db, itinerary, user.id)
 
 
 @router.post("/generate", response_model=ItineraryPlan)
