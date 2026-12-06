@@ -39,6 +39,9 @@ class PackageRead(ORMSchema):
     creation_date: date
     admin_id: int
     categories: list[CategoryRead]
+    approved_itineraries: int
+    total_itineraries: int
+    enrolled: int
 
 
 class PackageCategoriesUpdate(BaseModel):

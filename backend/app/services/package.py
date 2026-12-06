@@ -1,12 +1,14 @@
 """Package service."""
 
-from sqlalchemy import delete, select
+from sqlalchemy import case, delete, distinct, func, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.models.assignment import Assignment
 from app.models.category import Category
 from app.models.coverage import Coverage
+from app.models.itinerary import Itinerary
 from app.models.package import Package
-from app.models.status import ReviewStatus
+from app.models.status import ItineraryStatus, ReviewStatus
 from app.schemas.package import PackageCategoriesUpdate, PackageCreate, PackageUpdate
 
 
@@ -17,20 +19,63 @@ def list_packages(db: Session, status: ReviewStatus | None = None) -> list[Packa
     triggers N extra queries (one per package). selectinload fetches all covered
     categories in a single extra query, so the list takes a constant number of
     queries no matter how many packages there are.
+
+    The itinerary and enrollment counters are attached with a single aggregate
+    query, so they keep the same constant number of queries regardless of N.
     """
     statement = select(Package).options(selectinload(Package.categories))
     if status is not None:
         statement = statement.where(Package.status == status)
-    return list(db.scalars(statement))
+    packages = list(db.scalars(statement))
+    attach_package_counters(db, packages)
+    return packages
 
 
 def get_package(db: Session, package_id: int) -> Package | None:
     """Return a package by id, or None if it doesn't exist.
 
     PackageRead serializes categories, so they are fetched together with the
-    package instead of being lazy-loaded in a separate query.
+    package instead of being lazy-loaded in a separate query. The itinerary and
+    enrollment counters are attached with a single aggregate query.
     """
-    return db.get(Package, package_id, options=[selectinload(Package.categories)])
+    package = db.get(Package, package_id, options=[selectinload(Package.categories)])
+    if package is not None:
+        attach_package_counters(db, [package])
+    return package
+
+
+def attach_package_counters(db: Session, packages: list[Package]) -> None:
+    """Fill ``approved_itineraries``, ``total_itineraries`` and ``enrolled`` on each package.
+
+    ``total_itineraries`` counts the itineraries of the package, ``approved_itineraries``
+    only those in ``approved`` status, and ``enrolled`` the distinct tourists assigned
+    to any of those itineraries (joined through ``assignments``).
+
+    It runs one aggregate query no matter how many packages there are, so listing keeps
+    a constant number of queries. Packages without itineraries get 0 everywhere.
+    """
+    if not packages:
+        return
+    ids = [package.id for package in packages]
+    statement = (
+        select(
+            Itinerary.package_id.label("package_id"),
+            func.count(distinct(Itinerary.id)).label("total_itineraries"),
+            func.count(
+                distinct(case((Itinerary.status == ItineraryStatus.APPROVED, Itinerary.id)))
+            ).label("approved_itineraries"),
+            func.count(distinct(Assignment.tourist_id)).label("enrolled"),
+        )
+        .outerjoin(Assignment, Assignment.itinerary_id == Itinerary.id)
+        .where(Itinerary.package_id.in_(ids))
+        .group_by(Itinerary.package_id)
+    )
+    rows = {row.package_id: row for row in db.execute(statement)}
+    for package in packages:
+        row = rows.get(package.id)
+        package.total_itineraries = row.total_itineraries if row is not None else 0
+        package.approved_itineraries = row.approved_itineraries if row is not None else 0
+        package.enrolled = row.enrolled if row is not None else 0
 
 
 def find_package_by_name_destination(
@@ -72,6 +117,7 @@ def create_package(db: Session, data: PackageCreate) -> Package:
     db.add(package)
     db.commit()
     db.refresh(package)
+    attach_package_counters(db, [package])
     return package
 
 
@@ -105,6 +151,7 @@ def update_package(db: Session, package: Package, data: PackageUpdate) -> Packag
         setattr(package, field, value)
     db.commit()
     db.refresh(package)
+    attach_package_counters(db, [package])
     return package
 
 
@@ -134,6 +181,7 @@ def set_package_categories(db: Session, package: Package, data: PackageCategorie
     # Part 3: nothing to do if the set of categories is the same
     current = {category.id for category in package.categories}
     if wanted == current:
+        attach_package_counters(db, [package])
         return package
 
     # Part 4: replace the coverage rows and apply RN-11, all in one transaction
@@ -143,6 +191,7 @@ def set_package_categories(db: Session, package: Package, data: PackageCategorie
         package.status = ReviewStatus.PENDING
     db.commit()
     db.refresh(package)
+    attach_package_counters(db, [package])
     return package
 
 
