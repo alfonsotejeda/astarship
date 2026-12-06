@@ -1,19 +1,26 @@
 """Tests for the package service."""
 
+from datetime import date
+
 from sqlalchemy import event
 
 import pytest
 
-from app.models.status import ReviewStatus
+from app.models.assignment import Assignment
+from app.models.status import ItineraryStatus, ReviewStatus
+from app.schemas.authorization import AuthorizationUpsert
 from app.schemas.category import CategoryCreate
+from app.schemas.itinerary import ItineraryCreate
 from app.schemas.package import (
     PackageCategoriesUpdate,
     PackageCreate,
     PackageRead,
     PackageUpdate,
 )
-from app.schemas.user import AdminCreate
+from app.schemas.user import AdminCreate, GuideCreate, TouristCreate
+from app.services import authorization as authorization_service
 from app.services import category as category_service
+from app.services import itinerary as itinerary_service
 from app.services import package as package_service
 from app.services import user as user_service
 
@@ -271,3 +278,107 @@ def test_listing_packages_takes_the_same_queries_however_many_there_are(
     db_session.commit()
 
     assert _queries_to_read_packages(db_session) == with_two
+
+
+def _create_guide(db_session, name="Gil", email="gil@example.com"):
+    return user_service.create_user(
+        db_session,
+        GuideCreate(name=name, role="guide", email=email, password="x", specialty="History"),
+    )
+
+
+def _create_itinerary(db_session, package, guide_id, status):
+    itinerary = itinerary_service.create_itinerary(
+        db_session,
+        ItineraryCreate(
+            creation_date=date(2026, 1, 1),
+            activity_count=2,
+            package_id=package.id,
+            guide_id=guide_id,
+        ),
+    )
+    itinerary.status = status
+    db_session.commit()
+    return itinerary
+
+
+def test_list_packages_returns_itinerary_and_enrollment_counts(db_session, admin_id):
+    package = _create_package(db_session, admin_id, name="Andes", destination="Peru")
+    guide = _create_guide(db_session)
+    authorization_service.create_authorization(
+        db_session, package.id, guide.id, AuthorizationUpsert(can_generate=True)
+    )
+    ada = user_service.create_user(
+        db_session,
+        TouristCreate(
+            name="Ada",
+            role="tourist",
+            email="ada-trip@example.com",
+            password="x",
+            age=30,
+        ),
+    )
+    ben = user_service.create_user(
+        db_session,
+        TouristCreate(
+            name="Ben",
+            role="tourist",
+            email="ben-trip@example.com",
+            password="x",
+            age=31,
+        ),
+    )
+
+    approved = _create_itinerary(db_session, package, guide.id, ItineraryStatus.APPROVED)
+    pending = _create_itinerary(db_session, package, guide.id, ItineraryStatus.PENDING)
+    _create_itinerary(db_session, package, guide.id, ItineraryStatus.REJECTED)
+    other = _create_package(db_session, admin_id, name="Alps", destination="Swiss")
+    _create_itinerary(db_session, other, guide.id, ItineraryStatus.APPROVED)
+
+    db_session.add_all(
+        [
+            Assignment(
+                itinerary_id=approved.id,
+                tourist_id=ada.id,
+                assignment_date=date(2026, 2, 1),
+                admin_id=admin_id,
+            ),
+            Assignment(
+                itinerary_id=approved.id,
+                tourist_id=ben.id,
+                assignment_date=date(2026, 2, 1),
+                admin_id=admin_id,
+            ),
+            # Ada aparece dos veces (una por itinerario); cuenta una sola vez.
+            Assignment(
+                itinerary_id=pending.id,
+                tourist_id=ada.id,
+                assignment_date=date(2026, 2, 1),
+                admin_id=admin_id,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    result = package_service.list_packages(db_session)
+    by_id = {p.id: p for p in result}
+
+    read = PackageRead.model_validate(by_id[package.id])
+    assert read.total_itineraries == 3
+    assert read.approved_itineraries == 1
+    assert read.enrolled == 2
+
+    read_other = PackageRead.model_validate(by_id[other.id])
+    assert read_other.total_itineraries == 1
+    assert read_other.approved_itineraries == 1
+    assert read_other.enrolled == 0
+
+
+def test_list_packages_without_itineraries_has_zero_counters(db_session, admin_id):
+    _create_package(db_session, admin_id, name="Vacío", destination="Ningún sitio")
+
+    read = PackageRead.model_validate(package_service.list_packages(db_session)[0])
+
+    assert read.total_itineraries == 0
+    assert read.approved_itineraries == 0
+    assert read.enrolled == 0
