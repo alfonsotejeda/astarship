@@ -16,9 +16,60 @@
   max-width: 220px;
 }
 
-/* The button sits level with the input, below the label */
-.alternatives__form .button {
-  margin-top: calc(var(--space-5) + 2px);
+.alternatives__form + .alert {
+  margin-bottom: var(--space-4);
+}
+
+/* Which proposal it is: "La más rápida", "La más barata" */
+.alternatives__label {
+  display: block;
+  margin-bottom: var(--space-2);
+  font: var(--type-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--route);
+}
+
+/* Whether it fits in the time the group has */
+.alternatives__verdict {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font: var(--type-body-strong);
+}
+
+.alternatives__verdict--fits {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.alternatives__verdict--late {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.alternatives__others-title {
+  margin: var(--space-5) 0 var(--space-2);
+  font: var(--type-body-strong);
+}
+
+.alternatives__others {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.alternatives__other {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
 }
 
 .alternatives__item {
@@ -63,10 +114,6 @@
   background: var(--surface);
 }
 
-.alternatives__route + .alternatives__route {
-  margin-top: var(--space-3);
-}
-
 .alternatives__route-head {
   display: flex;
   flex-wrap: wrap;
@@ -84,15 +131,15 @@
   letter-spacing: var(--tracking-figure);
 }
 
+.alternatives__route-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-2);
+}
+
 /* How the time was worked out from the itinerary, under the whole form */
 .alternatives__reason {
   flex-basis: 100%;
-  margin: 0;
-  font: var(--type-small);
-  color: var(--ink-muted);
-}
-
-.alternatives__hint {
   margin: 0;
   font: var(--type-small);
   color: var(--ink-muted);
@@ -118,15 +165,4 @@
 .alternatives__muted {
   font: var(--type-small);
   color: var(--ink-muted);
-}
-
-/* The cheapest route exists, but taking it the group would run out of time */
-.alternatives__none {
-  margin: var(--space-3) 0 0;
-  padding: var(--space-3) var(--space-4);
-  border-left: 3px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  font: var(--type-small);
-  color: var(--ink-muted);
-  background: var(--surface);
 }

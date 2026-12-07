@@ -63,8 +63,9 @@ export function getAttraction(id: number) {
 // RF-33: the group is at the attraction and has `minutes` to travel to an alternative and do it.
 // With the itinerary it follows, the activities already planned are not proposed. An empty list
 // means there is none, which is not an error.
-export function getAlternatives(attractionId: number, activityId: number, minutes: number, itineraryId?: number) {
-  const query = new URLSearchParams({ activity_id: String(activityId), minutes: String(minutes) });
+// With no time limit: every alternative the group can reach, soonest finished first
+export function getAlternatives(attractionId: number, activityId: number, itineraryId?: number) {
+  const query = new URLSearchParams({ activity_id: String(activityId) });
   if (itineraryId !== undefined) query.set("itinerary_id", String(itineraryId));
   return request<AttractionAlternative[]>(`/attractions/${attractionId}/alternatives?${query}`);
 }
@@ -93,16 +94,11 @@ export function useAttraction(id: number) {
 }
 
 // Only asks once the guide has typed a window the API accepts (minutes >= 1)
-export function useAlternatives(
-  attractionId: number,
-  activityId: number | null,
-  minutes: number | null,
-  itineraryId?: number,
-) {
+// One request per stop: the time the group has is applied on screen, so changing it asks nothing
+export function useAlternatives(attractionId: number, activityId: number, itineraryId?: number) {
   return useQuery({
-    queryKey: ["attractions", attractionId, "alternatives", activityId, minutes, itineraryId],
-    queryFn: () => getAlternatives(attractionId, activityId as number, minutes as number, itineraryId),
-    enabled: activityId !== null && minutes !== null && minutes >= 1,
+    queryKey: ["attractions", attractionId, "alternatives", activityId, itineraryId],
+    queryFn: () => getAlternatives(attractionId, activityId, itineraryId),
   });
 }
 

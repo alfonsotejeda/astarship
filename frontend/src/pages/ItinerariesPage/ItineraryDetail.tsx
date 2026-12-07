@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Alert } from "@/components/Alert/Alert";
 import type { Tone } from "@/components/Alert/tones";
@@ -21,6 +21,7 @@ import { useActivityTypes } from "@/lib/api/catalogs";
 import { ApiError } from "@/lib/api/client";
 import { useItineraries, useItinerary, useReviewItinerary } from "@/lib/api/itineraries";
 import type { ItineraryDay, ItineraryDetail as Detail, PackageHistoryItem, ReviewDecision } from "@/lib/api/itineraries";
+import type { Detour } from "@/lib/attraction";
 import { formatDate, formatItineraryCode } from "@/lib/format";
 import { availableTime, dayLabel, exportItinerary, itineraryStatus, proportionText, reviewQueue, toCriteria } from "@/lib/itinerary";
 import { AlternativesDialog } from "./AlternativesDialog";
@@ -29,6 +30,8 @@ type ToastMessage = { tone: Tone; text: string };
 
 // The stop that can't take place: its day and its position in it
 type UnavailableStop = { day: ItineraryDay; index: number };
+
+const MAP_ID = "itinerary-map";
 
 const DECISION: Record<PanelDecision, ReviewDecision> = { aprobar: "approve", rechazar: "reject", rehacer: "redo" };
 
@@ -48,6 +51,12 @@ export function ItineraryDetail({ id }: { id: number }) {
   const review = useReviewItinerary(id);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [unavailable, setUnavailable] = useState<UnavailableStop | null>(null);
+  const [detour, setDetour] = useState<Detour | null>(null);
+
+  // The map sits below the stops: bring it into view, or the guide may not see the route appear
+  useEffect(() => {
+    if (detour) document.getElementById(MAP_ID)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [detour]);
 
   const code = formatItineraryCode(id);
   const breadcrumbs = [{ label: "Itinerarios", to: "/itineraries" }, { label: code }];
@@ -153,7 +162,15 @@ export function ItineraryDetail({ id }: { id: number }) {
           <ParamsPanel itinerary={data} />
           <RoutePanel key={data.id} days={data.days} onUnavailable={(day, index) => setUnavailable({ day, index })} />
           {attractions.data && (
-            <RouteMapPanel key={`map-${data.id}`} days={data.days} attractions={attractions.data} dayLabel={dayLabel} />
+            <RouteMapPanel
+              key={`map-${data.id}`}
+              id={MAP_ID}
+              days={data.days}
+              attractions={attractions.data}
+              dayLabel={dayLabel}
+              detour={detour}
+              onClearDetour={() => setDetour(null)}
+            />
           )}
           <EffortChart days={data.days} />
         </div>
@@ -179,7 +196,17 @@ export function ItineraryDetail({ id }: { id: number }) {
         </div>
       </div>
 
-      {unavailable && <UnavailableDialog itineraryId={data.id} {...unavailable} onClose={() => setUnavailable(null)} />}
+      {unavailable && (
+        <UnavailableDialog
+          itineraryId={data.id}
+          {...unavailable}
+          onShowRoute={shown => {
+            setUnavailable(null);
+            setDetour(shown);
+          }}
+          onClose={() => setUnavailable(null)}
+        />
+      )}
 
       {toastElement}
     </>
@@ -187,7 +214,13 @@ export function ItineraryDetail({ id }: { id: number }) {
 }
 
 // RF-33 from the itinerary: the group is where the stop takes place, with the time until its next one
-function UnavailableDialog({ itineraryId, day, index, onClose }: UnavailableStop & { itineraryId: number; onClose: () => void }) {
+type UnavailableDialogProps = UnavailableStop & {
+  itineraryId: number;
+  onShowRoute: (detour: Detour) => void;
+  onClose: () => void;
+};
+
+function UnavailableDialog({ itineraryId, day, index, onShowRoute, onClose }: UnavailableDialogProps) {
   const stop = day.stops[index];
   const time = availableTime(day, index);
 
@@ -200,6 +233,7 @@ function UnavailableDialog({ itineraryId, day, index, onClose }: UnavailableStop
       initialMinutes={time.minutes}
       minutesReason={time.reason}
       itineraryId={itineraryId}
+      onShowRoute={(route, label) => onShowRoute({ day: day.day, fromId: stop.attraction_id, route, label })}
       onClose={onClose}
     />
   );
