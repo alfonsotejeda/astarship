@@ -55,14 +55,23 @@ def test_table_name():
     assert ModificationRequest.__tablename__ == "modification_requests"
 
 
-def test_primary_key_is_assignment_guide_and_request_date():
-    assert {c.name for c in ModificationRequest.__table__.primary_key} == {
+def test_primary_key_is_the_surrogate_id():
+    assert {c.name for c in ModificationRequest.__table__.primary_key} == {"id"}
+
+
+def test_the_natural_key_stays_unique():
+    unique_columns = {
+        tuple(constraint.columns.keys())
+        for constraint in ModificationRequest.__table__.constraints
+        if constraint.__class__.__name__ == "UniqueConstraint"
+    }
+    assert (
         "itinerary_id",
         "tourist_id",
         "assignment_date",
         "guide_id",
         "request_date",
-    }
+    ) in unique_columns
 
 
 def test_assignment_date_is_a_date():
@@ -82,6 +91,21 @@ def test_foreign_keys():
             "assignments.assignment_date",
         },
         ("guide_id",): {"guides.id"},
+        ("support_guide_id",): {"guides.id"},
+    }
+
+
+def test_support_guide_and_replacement_are_optional():
+    assert ModificationRequest.__table__.c.support_guide_id.nullable
+    assert ModificationRequest.__table__.c.new_itinerary_id.nullable
+
+
+def test_activities_are_linked_through_an_association_table():
+    table = ModificationRequest.activities.property.secondary
+    assert table.name == "modification_request_activities"
+    assert {column.name for column in table.primary_key} == {
+        "modification_request_id",
+        "activity_id",
     }
 
 
