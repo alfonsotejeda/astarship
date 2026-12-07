@@ -74,12 +74,13 @@ def find_alternatives(
     db: Session,
     attraction_id: int,
     activity: Activity,
-    minutes: int,
+    minutes: int | None = None,
     itinerary_id: int | None = None,
 ) -> list[AttractionAlternative]:
-    """Return the alternatives to an activity from an attraction, the soonest reached first.
+    """Return the alternatives to an activity from an attraction, the soonest finished first.
 
-    With an itinerary, the activities already in it are not proposed.
+    Without minutes, every reachable one is returned. With an itinerary, the activities
+    already in it are not proposed.
     """
     network = network_store.get_network(db)
     return [

@@ -69,16 +69,17 @@ def get_attraction(
 def get_alternatives(
     attraction_id: int,
     activity_id: int,
-    minutes: int = Query(ge=1),
+    minutes: int | None = Query(default=None, ge=1),
     itinerary_id: int | None = None,
     db: Session = Depends(get_db),
     viewer: User = Depends(get_current_user),
 ) -> list[AttractionAlternative]:
-    """Propose alternatives to an activity that can't take place (RF-33).
+    """Propose alternatives to an activity that can't take place (RF-33), soonest finished first.
 
-    The group is at the attraction and has that many minutes to travel to an alternative and
-    do it. With `itinerary_id`, the activities the group already has planned are left out. An
-    empty list means there is none, not an error.
+    The group is at the attraction. With `minutes`, only the alternatives it can travel to and
+    do in that time are proposed; without them, every one it can reach, so the first is the
+    quickest even when it doesn't fit. With `itinerary_id`, the activities the group already
+    has planned are left out. An empty list means there is none, not an error.
     """
     _get_attraction_or_404(db, attraction_id)
     activity = activity_service.get_visible_activity(db, activity_id, viewer)

@@ -303,10 +303,12 @@ def hand_example(client, as_user, activity_refs, approve_activity):
     return {"places": places, "museum": museum, "gallery": gallery}
 
 
-def _alternatives(client, attraction_id, activity_id, minutes, **params):
+def _alternatives(client, attraction_id, activity_id, minutes=None, **params):
+    if minutes is not None:
+        params["minutes"] = minutes
     return client.get(
         f"/api/attractions/{attraction_id}/alternatives",
-        params={"activity_id": activity_id, "minutes": minutes, **params},
+        params={"activity_id": activity_id, **params},
     )
 
 
@@ -421,11 +423,24 @@ def test_alternatives_return_404_for_an_activity_the_user_cannot_see(
     assert response.status_code == 404
 
 
-@pytest.mark.parametrize("params", [{"minutes": 0}, {}])
-def test_alternatives_return_422_without_a_positive_number_of_minutes(client, hand_example, params):
-    response = client.get(
-        f"/api/attractions/{hand_example['places']['A']['id']}/alternatives",
-        params={"activity_id": hand_example["museum"]["id"], **params},
+def test_alternatives_without_minutes_propose_the_quickest_even_if_it_does_not_fit(
+    client, hand_example
+):
+    a = hand_example["places"]["A"]["id"]
+
+    response = _alternatives(client, a, hand_example["museum"]["id"])
+
+    # The same gallery that 90 minutes leave out (10 + 90 > 90), with both routes
+    [alternative] = response.json()
+    assert alternative["activity"]["id"] == hand_example["gallery"]["id"]
+    assert alternative["quickest"]["minutes"] == 10
+    assert alternative["cheapest"]["minutes"] == 22
+
+
+@pytest.mark.parametrize("minutes", [0, -5])
+def test_alternatives_return_422_for_minutes_that_are_not_positive(client, hand_example, minutes):
+    response = _alternatives(
+        client, hand_example["places"]["A"]["id"], hand_example["museum"]["id"], minutes=minutes
     )
 
     assert response.status_code == 422

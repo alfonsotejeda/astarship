@@ -1,8 +1,9 @@
 """Alternatives to an activity that can't take place at its time (RF-33).
 
 The candidates are the approved activities of the same category and type. From the attraction
-where the group is, one search per strategy finds the route to all of them at once, and only
-those the group can reach and do within the minutes it has are proposed.
+where the group is, one search per strategy finds the route to all of them at once. Given the
+minutes the group has, only those it can reach and do in time are proposed; without them,
+every reachable one is, so the guide sees the quickest even when it doesn't fit.
 """
 
 from dataclasses import dataclass
@@ -49,16 +50,20 @@ class AlternativesService:
         db: Session,
         origin_id: int,
         activity: Activity,
-        minutes: int,
+        minutes: int | None = None,
         itinerary_id: int | None = None,
     ) -> list[Alternative]:
-        """Return the alternatives to an activity from an attraction, the soonest reached first.
+        """Return the alternatives to an activity from an attraction, the soonest finished first.
+
+        Soonest finished means travelling the quickest way and then doing the activity: the
+        first one is the quickest alternative, and if it doesn't fit in the minutes, none does.
 
         Args:
             db: Database session.
             origin_id: Attraction where the group is.
             activity: The activity that can't take place.
-            minutes: Time the group has to travel to the alternative and do it.
+            minutes: Time the group has to travel to the alternative and do it. Without it,
+                every alternative the group can reach is proposed, whatever it takes.
             itinerary_id: The itinerary the group follows, if any: its activities are already
                 planned, so they are not proposed.
         """
@@ -69,19 +74,26 @@ class AlternativesService:
         alternatives = []
         for candidate in _candidates(db, activity, itinerary_id):
             quickest = quickest_routes.get(candidate.attraction_id)
-            if quickest is None or not _fits(quickest, candidate, minutes):
-                continue  # out of reach, or not even the quickest way arrives in time
+            if quickest is None:
+                continue  # out of reach: no route joins the two attractions
+            if minutes is not None and not _fits(quickest, candidate, minutes):
+                continue  # not even the quickest way arrives in time
             cheapest = cheapest_routes[candidate.attraction_id]
             alternatives.append(
                 Alternative(
                     activity=candidate,
                     quickest=quickest,
-                    cheapest=cheapest if _fits(cheapest, candidate, minutes) else None,
+                    cheapest=cheapest
+                    if minutes is None or _fits(cheapest, candidate, minutes)
+                    else None,
                 )
             )
 
         alternatives.sort(
-            key=lambda alternative: (alternative.quickest.seconds, alternative.activity.id)
+            key=lambda alternative: (
+                _finish_seconds(alternative.quickest, alternative.activity),
+                alternative.activity.id,
+            )
         )
         return alternatives
 
@@ -107,6 +119,11 @@ def _candidates(db: Session, activity: Activity, itinerary_id: int | None) -> li
     return list(db.scalars(statement))
 
 
+def _finish_seconds(route: Route, candidate: Activity) -> float:
+    """How long it takes to travel the route and then do the candidate."""
+    return route.seconds + candidate.duration * 60
+
+
 def _fits(route: Route, candidate: Activity, minutes: int) -> bool:
     """Whether travelling the route and then doing the candidate takes no more than the minutes."""
-    return route.seconds + candidate.duration * 60 <= minutes * 60
+    return _finish_seconds(route, candidate) <= minutes * 60
