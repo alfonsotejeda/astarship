@@ -70,19 +70,21 @@ def get_alternatives(
     attraction_id: int,
     activity_id: int,
     minutes: int = Query(ge=1),
+    itinerary_id: int | None = None,
     db: Session = Depends(get_db),
     viewer: User = Depends(get_current_user),
 ) -> list[AttractionAlternative]:
     """Propose alternatives to an activity that can't take place (RF-33).
 
     The group is at the attraction and has that many minutes to travel to an alternative and
-    do it. An empty list means there is none, not an error.
+    do it. With `itinerary_id`, the activities the group already has planned are left out. An
+    empty list means there is none, not an error.
     """
     _get_attraction_or_404(db, attraction_id)
     activity = activity_service.get_visible_activity(db, activity_id, viewer)
     if activity is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity not found")
-    return attraction_service.find_alternatives(db, attraction_id, activity, minutes)
+    return attraction_service.find_alternatives(db, attraction_id, activity, minutes, itinerary_id)
 
 
 @router.post(

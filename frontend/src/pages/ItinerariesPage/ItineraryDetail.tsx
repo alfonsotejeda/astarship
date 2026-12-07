@@ -20,11 +20,15 @@ import { useAttractions } from "@/lib/api/attractions";
 import { useActivityTypes } from "@/lib/api/catalogs";
 import { ApiError } from "@/lib/api/client";
 import { useItineraries, useItinerary, useReviewItinerary } from "@/lib/api/itineraries";
-import type { ItineraryDetail as Detail, PackageHistoryItem, ReviewDecision } from "@/lib/api/itineraries";
+import type { ItineraryDay, ItineraryDetail as Detail, PackageHistoryItem, ReviewDecision } from "@/lib/api/itineraries";
 import { formatDate, formatItineraryCode } from "@/lib/format";
-import { dayLabel, exportItinerary, itineraryStatus, proportionText, reviewQueue, toCriteria } from "@/lib/itinerary";
+import { availableTime, dayLabel, exportItinerary, itineraryStatus, proportionText, reviewQueue, toCriteria } from "@/lib/itinerary";
+import { AlternativesDialog } from "./AlternativesDialog";
 
 type ToastMessage = { tone: Tone; text: string };
+
+// The stop that can't take place: its day and its position in it
+type UnavailableStop = { day: ItineraryDay; index: number };
 
 const DECISION: Record<PanelDecision, ReviewDecision> = { aprobar: "approve", rechazar: "reject", rehacer: "redo" };
 
@@ -43,6 +47,7 @@ export function ItineraryDetail({ id }: { id: number }) {
   const attractions = useAttractions();
   const review = useReviewItinerary(id);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [unavailable, setUnavailable] = useState<UnavailableStop | null>(null);
 
   const code = formatItineraryCode(id);
   const breadcrumbs = [{ label: "Itinerarios", to: "/itineraries" }, { label: code }];
@@ -146,7 +151,7 @@ export function ItineraryDetail({ id }: { id: number }) {
       <div className="itineraries__columns">
         <div className="itineraries__main">
           <ParamsPanel itinerary={data} />
-          <RoutePanel key={data.id} days={data.days} />
+          <RoutePanel key={data.id} days={data.days} onUnavailable={(day, index) => setUnavailable({ day, index })} />
           {attractions.data && (
             <RouteMapPanel key={`map-${data.id}`} days={data.days} attractions={attractions.data} dayLabel={dayLabel} />
           )}
@@ -174,8 +179,29 @@ export function ItineraryDetail({ id }: { id: number }) {
         </div>
       </div>
 
+      {unavailable && <UnavailableDialog itineraryId={data.id} {...unavailable} onClose={() => setUnavailable(null)} />}
+
       {toastElement}
     </>
+  );
+}
+
+// RF-33 from the itinerary: the group is where the stop takes place, with the time until its next one
+function UnavailableDialog({ itineraryId, day, index, onClose }: UnavailableStop & { itineraryId: number; onClose: () => void }) {
+  const stop = day.stops[index];
+  const time = availableTime(day, index);
+
+  return (
+    <AlternativesDialog
+      attractionId={stop.attraction_id}
+      attractionName={stop.attraction_name}
+      activity={{ id: stop.activity_id, name: stop.activity_name }}
+      startTime={stop.start_time}
+      initialMinutes={time.minutes}
+      minutesReason={time.reason}
+      itineraryId={itineraryId}
+      onClose={onClose}
+    />
   );
 }
 

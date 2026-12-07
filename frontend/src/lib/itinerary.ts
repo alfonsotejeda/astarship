@@ -49,8 +49,8 @@ export function toStops(day: ItineraryDay): RouteStop[] {
     id: stop.activity_id,
     time: formatTime(stop.start_time),
     name: stop.activity_name,
-    place: stop.attraction_name ?? undefined,
-    placeTo: stop.attraction_id !== null ? `/attractions/${stop.attraction_id}` : undefined,
+    place: stop.attraction_name,
+    placeTo: `/attractions/${stop.attraction_id}`,
     type: toActivityType(stop.activity_type_code),
     effort: toEffortLevel(stop.effort_level),
     duration: formatDuration(stop.duration_minutes),
@@ -60,6 +60,31 @@ export function toStops(day: ItineraryDay): RouteStop[] {
 // An itinerary's days have no date; the catalog's sample route gives them one
 export function dayLabel(day: ItineraryDay) {
   return day.date ? `Día ${day.day} · ${formatShortDate(day.date)}` : `Día ${day.day}`;
+}
+
+// RF-33: the break the group takes between two activities
+export const BREAK_MINUTES = 30;
+
+function minutesOfDay(time: string) {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+// The time the group has when a stop can't take place, to travel to an alternative and do it:
+// until the next activity of the day, less the break. After the last one there is no next
+// start to keep, so it gets as long as the activity itself, the gap it leaves. The guide can
+// change it either way
+export function availableTime(day: ItineraryDay, index: number) {
+  const stop = day.stops[index];
+  const next = day.stops[index + 1];
+  if (!next) {
+    return { minutes: stop.duration_minutes, reason: `Lo que dura la actividad: es la última del día.` };
+  }
+  const gap = minutesOfDay(next.start_time) - minutesOfDay(stop.start_time) - BREAK_MINUTES;
+  return {
+    minutes: Math.max(1, gap),
+    reason: `Hasta «${next.activity_name}» a las ${formatTime(next.start_time)}, menos ${BREAK_MINUTES} min de descanso.`,
+  };
 }
 
 // Same points as RouteTimeline: the busiest day fills the bar, so every day shares the scale
@@ -79,7 +104,7 @@ export function exportItinerary(itinerary: ItineraryDetail, types: TypeLabel[]) 
         dayLabel(day),
         formatTime(stop.start_time),
         stop.activity_name,
-        stop.attraction_name ?? "",
+        stop.attraction_name,
         typeLabel(stop.activity_type_code),
         EFFORT_LABEL[toEffortLevel(stop.effort_level)],
         formatDuration(stop.duration_minutes),

@@ -1,5 +1,6 @@
 """Tests for the alternatives to an activity that can't take place (RF-33)."""
 
+from datetime import date, time
 from math import degrees
 
 import pytest
@@ -8,8 +9,11 @@ from app.models.activity import Activity
 from app.models.activity_type import ActivityType
 from app.models.attraction import Attraction
 from app.models.category import Category
+from app.models.itinerary import Itinerary
+from app.models.itinerary_composition import ItineraryComposition
+from app.models.package import Package
 from app.models.status import ReviewStatus
-from app.schemas.user import GuideCreate
+from app.schemas.user import AdminCreate, GuideCreate
 from app.services import user as user_service
 from app.services.alternatives import AlternativesService
 from app.services.attraction_network.tariff import EARTH_RADIUS_M
@@ -63,12 +67,43 @@ def world(db_session):
         "add": add,
         "other_category": other_category,
         "other_type": other_type,
+        "guide": guide,
     }
 
 
-def _find(db_session, world, activity, minutes, origin="A"):
+def _find(db_session, world, activity, minutes, origin="A", itinerary_id=None):
     origin_id = world["attractions"][origin].id
-    return AlternativesService().find(db_session, origin_id, activity, minutes)
+    return AlternativesService().find(db_session, origin_id, activity, minutes, itinerary_id)
+
+
+def _itinerary(db_session, world, activities):
+    """Store an itinerary of the world's guide with those activities, one after another."""
+    admin = user_service.create_user(
+        db_session, AdminCreate(name="Owen", role="admin", email="owen@example.com", password="x")
+    )
+    package = Package(name="Havana", destination="Cuba", admin_id=admin.id)
+    db_session.add(package)
+    db_session.flush()
+    itinerary = Itinerary(
+        creation_date=date(2026, 1, 1),
+        activity_count=len(activities),
+        package_id=package.id,
+        guide_id=world["guide"].id,
+    )
+    db_session.add(itinerary)
+    db_session.flush()
+    for order, activity in enumerate(activities, start=1):
+        db_session.add(
+            ItineraryComposition(
+                itinerary_id=itinerary.id,
+                activity_id=activity.id,
+                day=1,
+                order=order,
+                start_time=time(8 + order),
+            )
+        )
+    db_session.commit()
+    return itinerary.id
 
 
 def test_proposes_both_routes_when_both_arrive_in_time(db_session, world):
@@ -117,6 +152,19 @@ def test_the_activity_itself_is_not_its_own_alternative(db_session, world):
     original = world["add"]("Museum A", "A")
 
     assert _find(db_session, world, original, minutes=120) == []
+
+
+def test_activities_already_in_the_itinerary_are_not_proposed(db_session, world):
+    original = world["add"]("Museum A", "A")
+    planned = world["add"]("Gallery B", "B")  # the group does it later anyway
+    free = world["add"]("Concert C", "C")
+    itinerary_id = _itinerary(db_session, world, [original, planned])
+
+    with_itinerary = _find(db_session, world, original, minutes=120, itinerary_id=itinerary_id)
+    without = _find(db_session, world, original, minutes=120)
+
+    assert [alternative.activity.id for alternative in with_itinerary] == [free.id]
+    assert {alternative.activity.id for alternative in without} == {free.id, planned.id}
 
 
 def test_another_activity_where_the_group_is_needs_no_travel(db_session, world):

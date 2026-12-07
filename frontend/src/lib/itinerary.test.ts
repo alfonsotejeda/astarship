@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { ItineraryDay, ItineraryDetail, ItinerarySummary } from "@/lib/api/itineraries";
 import { exportPdf } from "@/lib/pdf";
 import {
+  availableTime,
+  BREAK_MINUTES,
   CRITERION_LABEL,
   ITINERARY_STATUS,
   dayLabel,
@@ -42,8 +44,8 @@ const day: ItineraryDay = {
       order: 2,
       start_time: "11:30",
       activity_name: "Parque",
-      attraction_id: null,
-      attraction_name: null,
+      attraction_id: 6,
+      attraction_name: "Bosque",
       activity_type_code: "excursion",
       effort_level: 3,
       duration_minutes: 60,
@@ -136,13 +138,29 @@ describe("lib/itinerary", () => {
         id: 8,
         time: "11:30",
         name: "Parque",
-        place: undefined,
-        placeTo: undefined,
+        place: "Bosque",
+        placeTo: "/attractions/6",
         type: "excursion",
         effort: "high",
         duration: "1 h",
       },
     ]);
+  });
+
+  it("calcula el tiempo que tiene el grupo cuando una parada no se puede hacer", () => {
+    // Museo at 09:00, Parque at 11:30: 150 min, less the break
+    expect(availableTime(day, 0)).toEqual({
+      minutes: 150 - BREAK_MINUTES,
+      reason: "Hasta «Parque» a las 11:30, menos 30 min de descanso.",
+    });
+    // The last one of the day has no next start to keep: as long as the activity itself
+    expect(availableTime(day, 1)).toEqual({
+      minutes: 60,
+      reason: "Lo que dura la actividad: es la última del día.",
+    });
+    // Stops closer than the break still leave a valid window for the API
+    const tight = { ...day, stops: [day.stops[0], { ...day.stops[1], start_time: "09:15:00" }] };
+    expect(availableTime(tight, 0).minutes).toBe(1);
   });
 
   it("formatea el día y calcula el esfuerzo máximo", () => {
@@ -235,7 +253,7 @@ describe("lib/itinerary", () => {
       columns: ["Día", "Hora", "Actividad", "Lugar", "Tipo", "Esfuerzo", "Duración"],
       rows: [
         ["Día 1 · 14 oct", "09:00", "Museo", "Centro", "Visita", "Bajo", "1 h 30 min"],
-        ["Día 1 · 14 oct", "11:30", "Parque", "", "", "Alto", "1 h"],
+        ["Día 1 · 14 oct", "11:30", "Parque", "Bosque", "", "Alto", "1 h"],
       ],
     });
   });

@@ -1,0 +1,132 @@
+/* Alternatives to an activity that can't take place (RF-33) */
+.alternatives__intro {
+  margin: 0 0 var(--space-4);
+  font: var(--type-body);
+}
+
+.alternatives__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.alternatives__form .field {
+  max-width: 220px;
+}
+
+/* The button sits level with the input, below the label */
+.alternatives__form .button {
+  margin-top: calc(var(--space-5) + 2px);
+}
+
+.alternatives__item {
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.alternatives__item + .alternatives__item {
+  margin-top: var(--space-4);
+}
+
+.alternatives__item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.alternatives__name {
+  margin: 0;
+  font: var(--type-heading);
+}
+
+/* The alternative is at the very attraction the group is standing at */
+.alternatives__here {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--ok);
+  border-radius: var(--radius-sm);
+  font: var(--type-small);
+  background: var(--surface);
+}
+
+.alternatives__route {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--route);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.alternatives__route + .alternatives__route {
+  margin-top: var(--space-3);
+}
+
+.alternatives__route-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.alternatives__route-title {
+  font: var(--type-body-strong);
+}
+
+.alternatives__route-total {
+  font: var(--type-data);
+  letter-spacing: var(--tracking-figure);
+}
+
+/* How the time was worked out from the itinerary, under the whole form */
+.alternatives__reason {
+  flex-basis: 100%;
+  margin: 0;
+  font: var(--type-small);
+  color: var(--ink-muted);
+}
+
+.alternatives__hint {
+  margin: 0;
+  font: var(--type-small);
+  color: var(--ink-muted);
+}
+
+.alternatives__legs {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.alternatives__leg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font: var(--type-small);
+}
+
+.alternatives__muted {
+  font: var(--type-small);
+  color: var(--ink-muted);
+}
+
+/* The cheapest route exists, but taking it the group would run out of time */
+.alternatives__none {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font: var(--type-small);
+  color: var(--ink-muted);
+  background: var(--surface);
+}

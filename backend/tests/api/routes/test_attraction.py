@@ -1,9 +1,15 @@
 """Tests for the attraction routes."""
 
+from datetime import date, time
 from math import degrees
 
 import pytest
 
+from app.models.itinerary import Itinerary
+from app.models.itinerary_composition import ItineraryComposition
+from app.models.package import Package
+from app.schemas.user import AdminCreate
+from app.services import user as user_service
 from app.services.attraction_network.tariff import EARTH_RADIUS_M
 
 PAYLOAD = {"name": "Malecón", "address": "Av. del Puerto", "latitude": 23.14, "longitude": -82.36}
@@ -297,11 +303,46 @@ def hand_example(client, as_user, activity_refs, approve_activity):
     return {"places": places, "museum": museum, "gallery": gallery}
 
 
-def _alternatives(client, attraction_id, activity_id, minutes):
+def _alternatives(client, attraction_id, activity_id, minutes, **params):
     return client.get(
         f"/api/attractions/{attraction_id}/alternatives",
-        params={"activity_id": activity_id, "minutes": minutes},
+        params={"activity_id": activity_id, "minutes": minutes, **params},
     )
+
+
+def test_alternatives_leave_out_what_the_itinerary_already_has(client, db_session, hand_example):
+    a = hand_example["places"]["A"]["id"]
+    admin = user_service.create_user(
+        db_session, AdminCreate(name="Owen", role="admin", email="owen@example.com", password="x")
+    )
+    package = Package(name="Havana", destination="Cuba", admin_id=admin.id)
+    db_session.add(package)
+    db_session.flush()
+    itinerary = Itinerary(
+        creation_date=date(2026, 1, 1),
+        activity_count=1,
+        package_id=package.id,
+        guide_id=hand_example["museum"]["guide_id"],
+    )
+    db_session.add(itinerary)
+    db_session.flush()
+    db_session.add(
+        ItineraryComposition(
+            itinerary_id=itinerary.id,
+            activity_id=hand_example["gallery"]["id"],
+            day=1,
+            order=1,
+            start_time=time(11),
+        )
+    )
+    db_session.commit()
+
+    response = _alternatives(
+        client, a, hand_example["museum"]["id"], minutes=120, itinerary_id=itinerary.id
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []  # the gallery fits, but the group already goes there
 
 
 def test_alternatives_have_the_quickest_and_the_cheapest_route(client, hand_example):

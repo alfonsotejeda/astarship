@@ -8,10 +8,12 @@ import { dayLabel, maxDayEffort, toStops } from "@/lib/itinerary";
 type RoutePanelProps = {
   days: ItineraryDay[];
   subtitle?: string;
+  // RF-33: a stop of that day can't take place; `index` is its position in the day
+  onUnavailable?: (day: ItineraryDay, index: number) => void;
 };
 
 // One day at a time, all on the busiest day's scale
-export function RoutePanel({ days, subtitle }: RoutePanelProps) {
+export function RoutePanel({ days, subtitle, onUnavailable }: RoutePanelProps) {
   const [day, setDay] = useState(String(days[0]?.day ?? ""));
   const current = days.find(item => String(item.day) === day) ?? days[0];
   const maxEffort = maxDayEffort(days);
@@ -27,7 +29,14 @@ export function RoutePanel({ days, subtitle }: RoutePanelProps) {
         value={current ? String(current.day) : undefined}
         onChange={setDay}
       />
-      {current && <RouteTimeline stops={toStops(current)} maxEffort={maxEffort} label={dayLabel(current)} />}
+      {current && (
+        <RouteTimeline
+          stops={toStops(current)}
+          maxEffort={maxEffort}
+          label={dayLabel(current)}
+          onUnavailable={onUnavailable && (index => onUnavailable(current, index))}
+        />
+      )}
     </Panel>
   );
 }

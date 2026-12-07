@@ -6,24 +6,26 @@ import { Dialog } from "@/components/Dialog/Dialog";
 import { EmptyState } from "@/components/EmptyState/EmptyState";
 import { Field } from "@/components/Field/Field";
 import { LoadingPanel } from "@/components/QueryStatus/QueryStatus";
-import type { Activity } from "@/lib/api/activities";
 import { useAlternatives } from "@/lib/api/attractions";
 import type { AttractionRoute } from "@/lib/api/attractions";
 import { costText, TRAVEL_MODE_LABEL } from "@/lib/attraction";
-import { formatDistance, formatDuration } from "@/lib/format";
+import { formatDistance, formatDuration, formatTime } from "@/lib/format";
+import "./AlternativesDialog.css";
 
 type AlternativesDialogProps = {
   // The attraction where the group is; the routes start here
   attractionId: number;
   attractionName: string;
-  // The activity that can't take place at its time
-  activity: Activity;
+  // The activity that can't take place, and when it should have started
+  activity: { id: number; name: string };
+  startTime?: string;
+  // The time the group has, worked out from the itinerary, and how; the guide can change it
+  initialMinutes: number;
+  minutesReason?: string;
+  // The itinerary the group follows: what it already has planned is not proposed
+  itineraryId?: number;
   onClose: () => void;
 };
-
-// What a guide usually has between two activities; they correct it by hand.
-// From an itinerary it would be next start − this start − 30 min of break.
-const DEFAULT_MINUTES = 120;
 
 function minutesFrom(typed: string) {
   const value = Number(typed);
@@ -69,11 +71,20 @@ function RouteBlock({ title, hint, route }: { title: string; hint: string; route
   );
 }
 
-export function AlternativesDialog({ attractionId, attractionName, activity, onClose }: AlternativesDialogProps) {
-  const [typed, setTyped] = useState(String(DEFAULT_MINUTES));
+export function AlternativesDialog({
+  attractionId,
+  attractionName,
+  activity,
+  startTime,
+  initialMinutes,
+  minutesReason,
+  itineraryId,
+  onClose,
+}: AlternativesDialogProps) {
+  const [typed, setTyped] = useState(String(initialMinutes));
   // Only what the guide has confirmed reaches the API, so typing doesn't fire a request per key
-  const [minutes, setMinutes] = useState<number | null>(DEFAULT_MINUTES);
-  const alternatives = useAlternatives(attractionId, activity.id, minutes);
+  const [minutes, setMinutes] = useState<number | null>(initialMinutes);
+  const alternatives = useAlternatives(attractionId, activity.id, minutes, itineraryId);
 
   const typedMinutes = minutesFrom(typed);
   const error = typed.trim() && typedMinutes === null ? "Escribe un número entero de minutos, 1 o más." : undefined;
@@ -87,7 +98,7 @@ export function AlternativesDialog({ attractionId, attractionName, activity, onC
     <Dialog
       open
       size="lg"
-      title={`Alternativas a «${activity.name}»`}
+      title={`«${activity.name}» no se puede hacer`}
       onClose={onClose}
       actions={
         <Button variant="ghost" onClick={onClose}>
@@ -96,8 +107,10 @@ export function AlternativesDialog({ attractionId, attractionName, activity, onC
       }
     >
       <p className="alternatives__intro">
-        El grupo está en <strong>{attractionName}</strong>. Estas son las actividades de la misma categoría y tipo a las
-        que llega y que le caben en el tiempo que tiene.
+        El grupo está en <strong>{attractionName}</strong>
+        {startTime && ` a las ${formatTime(startTime)}`}. Estas son las actividades de la misma categoría y tipo a las
+        que llega y que le caben en el tiempo que tiene
+        {itineraryId !== undefined && ", sin repetir las que ya están en el itinerario"}.
       </p>
 
       <form className="alternatives__form" onSubmit={handleSubmit}>
@@ -116,6 +129,7 @@ export function AlternativesDialog({ attractionId, attractionName, activity, onC
         <Button type="submit" variant="primary" disabled={typedMinutes === null || typedMinutes === minutes}>
           Buscar
         </Button>
+        {minutesReason && <p className="alternatives__reason">De dónde sale: {minutesReason}</p>}
       </form>
 
       {alternatives.isPending && <LoadingPanel rows={3} />}

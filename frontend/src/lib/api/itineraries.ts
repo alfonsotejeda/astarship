@@ -48,8 +48,9 @@ export interface ItineraryStop {
   order: number;
   start_time: string;
   activity_name: string;
-  attraction_id: number | null;
-  attraction_name: string | null;
+  // Every activity takes place at an attraction
+  attraction_id: number;
+  attraction_name: string;
   activity_type_code: string | null;
   effort_level: number;
   duration_minutes: number;
