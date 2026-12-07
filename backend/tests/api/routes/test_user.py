@@ -64,6 +64,26 @@ def test_list_users_includes_created_user(client):
     assert any(u["email"] == "ada@example.com" for u in response.json())
 
 
+def test_list_users_includes_guide_specialty(client):
+    created = client.post(
+        "/api/users",
+        json={
+            "name": "Gil",
+            "role": "guide",
+            "email": "gil@example.com",
+            "password": "x",
+            "specialty": "History",
+        },
+    ).json()
+
+    response = client.get("/api/users")
+
+    assert response.status_code == 200
+    guide = next(u for u in response.json() if u["id"] == created["id"])
+    assert guide["role"] == "guide"
+    assert guide["guide"] == {"specialty": "History"}
+
+
 def test_get_user_returns_404_when_missing(client):
     response = client.get("/api/users/999999")
 
