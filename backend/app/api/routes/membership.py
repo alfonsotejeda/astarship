@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.deps.auth import require_admin
 from app.db.session import get_db
 from app.schemas.membership import MembershipRead
+from app.schemas.tourist import GroupTouristRead
 from app.services import membership as membership_service
 from app.services import travel_group as travel_group_service
 from app.services import user as user_service
@@ -33,6 +34,18 @@ def add_tourist(
             status_code=status.HTTP_409_CONFLICT, detail="Tourist already in travel group"
         )
     return membership_service.create_membership(db, travel_group_id, tourist_id)
+
+
+@router.get("", response_model=list[GroupTouristRead])
+def list_group_tourists(
+    travel_group_id: int, db: Session = Depends(get_db)
+) -> list[GroupTouristRead]:
+    """List the tourists of a travel group."""
+    if travel_group_service.get_travel_group(db, travel_group_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="TravelGroup not found"
+        )
+    return membership_service.list_group_tourists(db, travel_group_id)
 
 
 @router.delete("/{tourist_id}", status_code=status.HTTP_204_NO_CONTENT)
