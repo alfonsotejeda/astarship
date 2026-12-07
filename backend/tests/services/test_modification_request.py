@@ -1,17 +1,29 @@
 """Tests for the modification request service."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 
-from app.models.status import ModificationRequestStatus
+import pytest
+
+from app.models.status import ItineraryStatus, ModificationRequestStatus
 from app.schemas.assignment import AssignmentCreate
+from app.schemas.authorization import AuthorizationUpsert
 from app.schemas.itinerary import ItineraryCreate
-from app.schemas.modification_request import ModificationRequestCreate, ModificationRequestUpdate
+from app.schemas.itinerary_composition import ItineraryCompositionCreate
+from app.schemas.modification_request import (
+    ModificationRequestAsk,
+    ModificationRequestCreate,
+    ModificationRequestUpdate,
+)
+from app.schemas.package import PackageCreate
 from app.schemas.travel_group import TravelGroupCreate
 from app.schemas.user import AdminCreate, GuideCreate, TouristCreate
 from app.services import assignment as assignment_service
+from app.services import authorization as authorization_service
 from app.services import itinerary as itinerary_service
+from app.services import itinerary_composition as composition_service
 from app.services import membership as membership_service
 from app.services import modification_request as modification_request_service
+from app.services import package as package_service
 from app.services import travel_group as travel_group_service
 from app.services import user as user_service
 
@@ -304,3 +316,351 @@ def test_deleting_the_guide_removes_its_modification_requests(db_session, itiner
         )
         == []
     )
+
+
+# Top-level requests API (tourist and guide screens)
+
+
+def _add_activity(db_session, itinerary_id, activity, order=1):
+    composition_service.create_composition(
+        db_session,
+        itinerary_id,
+        activity.id,
+        ItineraryCompositionCreate(order=order, day=1, start_time=time(9, 0)),
+    )
+
+
+def _ask(assignment, description="Swap it", activity_ids=None, support_guide_id=None):
+    return ModificationRequestAsk(
+        itinerary_id=assignment.itinerary_id,
+        activity_ids=activity_ids or [],
+        description=description,
+        support_guide_id=support_guide_id,
+    )
+
+
+def test_create_for_tourist_keeps_the_assigned_guide_and_activities(
+    db_session, itinerary_owners, insert_activity
+):
+    assignment = _create_assignment(db_session, itinerary_owners)
+    activity = insert_activity("Museum")
+    _add_activity(db_session, assignment.itinerary_id, activity)
+
+    modification_request = modification_request_service.create_for_tourist(
+        db_session, assignment.tourist_id, _ask(assignment, activity_ids=[activity.id])
+    )
+
+    assert modification_request.guide_id == itinerary_owners["guide_id"]
+    assert modification_request.support_guide_id is None
+    assert [item.name for item in modification_request.activities] == ["Museum"]
+    assert modification_request.request_date <= datetime.now()
+
+
+def test_create_for_tourist_uses_the_support_guide_as_handler(
+    db_session, itinerary_owners, insert_activity
+):
+    assignment = _create_assignment(db_session, itinerary_owners)
+    activity = insert_activity("Museum")
+    _add_activity(db_session, assignment.itinerary_id, activity)
+    support = _create_guide(db_session, "eva@example.com")
+
+    modification_request = modification_request_service.create_for_tourist(
+        db_session,
+        assignment.tourist_id,
+        _ask(assignment, activity_ids=[activity.id], support_guide_id=support.id),
+    )
+
+    assert modification_request.guide_id == support.id
+    assert modification_request.support_guide_id == support.id
+
+
+def test_create_for_tourist_rejects_an_activity_outside_the_itinerary(
+    db_session, itinerary_owners, insert_activity
+):
+    assignment = _create_assignment(db_session, itinerary_owners)
+    outside = insert_activity("Outside")
+
+    with pytest.raises(ValueError, match="does not belong"):
+        modification_request_service.create_for_tourist(
+            db_session, assignment.tourist_id, _ask(assignment, activity_ids=[outside.id])
+        )
+
+
+def test_create_for_tourist_rejects_the_assigned_guide_as_support(
+    db_session, itinerary_owners
+):
+    assignment = _create_assignment(db_session, itinerary_owners)
+
+    with pytest.raises(ValueError, match="different"):
+        modification_request_service.create_for_tourist(
+            db_session,
+            assignment.tourist_id,
+            _ask(assignment, support_guide_id=itinerary_owners["guide_id"]),
+        )
+
+
+def test_create_for_tourist_requires_an_assignment(db_session, itinerary_owners):
+    itinerary_id = itinerary_service.create_itinerary(
+        db_session,
+        ItineraryCreate(creation_date=date(2026, 1, 1), activity_count=1, **itinerary_owners),
+    ).id
+    tourist = user_service.create_user(
+        db_session,
+        TouristCreate(name="Ada", role="tourist", email="ada@example.com", password="x", age=30),
+    )
+
+    with pytest.raises(LookupError, match="Assignment"):
+        modification_request_service.create_for_tourist(
+            db_session,
+            tourist.id,
+            ModificationRequestAsk(itinerary_id=itinerary_id, description="Swap it"),
+        )
+
+
+def test_list_requests_for_tourist_only_returns_their_own(db_session, itinerary_owners):
+    ada = _create_assignment(db_session, itinerary_owners, "ada@example.com")
+    bob = _create_assignment(db_session, itinerary_owners, "bob@example.com")
+    guide = _create_guide(db_session)
+    _request(db_session, ada, guide, request_date=datetime(2026, 5, 1))
+    _request(db_session, bob, guide, request_date=datetime(2026, 5, 2))
+
+    tourist = user_service.get_user(db_session, ada.tourist_id)
+    requests = modification_request_service.list_requests_for_user(db_session, tourist)
+
+    assert [item.tourist_id for item in requests] == [ada.tourist_id]
+
+
+def test_list_requests_for_guide_includes_assigned_and_support(db_session, itinerary_owners):
+    assignment = _create_assignment(db_session, itinerary_owners)
+    support = _create_guide(db_session, "eva@example.com")
+    other = _create_guide(db_session, "gus@example.com")
+    _request(db_session, assignment, other, request_date=datetime(2026, 5, 1))
+    modification_request_service.create_for_tourist(
+        db_session,
+        assignment.tourist_id,
+        _ask(assignment, support_guide_id=support.id),
+    )
+
+    assigned_guide = user_service.get_user(db_session, itinerary_owners["guide_id"])
+    support_guide = user_service.get_user(db_session, support.id)
+
+    assert len(modification_request_service.list_requests_for_user(db_session, assigned_guide)) == 2
+    assert len(modification_request_service.list_requests_for_user(db_session, support_guide)) == 1
+
+
+def test_list_requests_for_other_roles_raises(db_session):
+    admin = user_service.create_user(
+        db_session,
+        AdminCreate(name="Ana", role="admin", email="ana@example.com", password="x"),
+    )
+
+    with pytest.raises(PermissionError):
+        modification_request_service.list_requests_for_user(db_session, admin)
+
+
+def test_update_for_guide_resolves_and_records_the_replacement(
+    db_session, itinerary_owners, insert_activity, create_itinerary
+):
+    assignment = _create_assignment(db_session, itinerary_owners)
+    activity = insert_activity("Museum")
+    _add_activity(db_session, assignment.itinerary_id, activity)
+    replacement_id = create_itinerary(status=ItineraryStatus.APPROVED)
+    modification_request = modification_request_service.create_for_tourist(
+        db_session, assignment.tourist_id, _ask(assignment, activity_ids=[activity.id])
+    )
+
+    updated = modification_request_service.update_for_guide(
+        db_session,
+        modification_request,
+        itinerary_owners["guide_id"],
+        ModificationRequestUpdate(
+            status=ModificationRequestStatus.RESOLVED,
+            result="Moved to day 2",
+            new_itinerary_id=replacement_id,
+        ),
+    )
+
+    assert updated.status is ModificationRequestStatus.RESOLVED
+    assert updated.result == "Moved to day 2"
+    assert updated.new_itinerary_id == replacement_id
+
+
+def test_update_for_guide_requires_the_result_before_closing(db_session, itinerary_owners):
+    assignment = _create_assignment(db_session, itinerary_owners)
+    modification_request = modification_request_service.create_for_tourist(
+        db_session, assignment.tourist_id, _ask(assignment)
+    )
+
+    with pytest.raises(ValueError, match="result"):
+        modification_request_service.update_for_guide(
+            db_session,
+            modification_request,
+            itinerary_owners["guide_id"],
+            ModificationRequestUpdate(status=ModificationRequestStatus.RESOLVED),
+        )
+
+
+def test_update_for_another_guide_is_forbidden(db_session, itinerary_owners):
+    assignment = _create_assignment(db_session, itinerary_owners)
+    modification_request = modification_request_service.create_for_tourist(
+        db_session, assignment.tourist_id, _ask(assignment)
+    )
+    other = _create_guide(db_session, "eva@example.com")
+
+    with pytest.raises(PermissionError):
+        modification_request_service.update_for_guide(
+            db_session,
+            modification_request,
+            other.id,
+            ModificationRequestUpdate(status=ModificationRequestStatus.IN_PROGRESS),
+        )
+
+
+def test_update_a_closed_request_raises_conflict(db_session, itinerary_owners):
+    assignment = _create_assignment(db_session, itinerary_owners)
+    modification_request = modification_request_service.create_for_tourist(
+        db_session, assignment.tourist_id, _ask(assignment)
+    )
+    modification_request_service.update_for_guide(
+        db_session,
+        modification_request,
+        itinerary_owners["guide_id"],
+        ModificationRequestUpdate(
+            status=ModificationRequestStatus.DENIED, result="Not possible"
+        ),
+    )
+
+    with pytest.raises(modification_request_service.ModificationRequestConflict):
+        modification_request_service.update_for_guide(
+            db_session,
+            modification_request,
+            itinerary_owners["guide_id"],
+            ModificationRequestUpdate(status=ModificationRequestStatus.IN_PROGRESS),
+        )
+
+
+def test_update_rejects_a_replacement_of_another_package(
+    db_session, itinerary_owners
+):
+    assignment = _create_assignment(db_session, itinerary_owners)
+    modification_request = modification_request_service.create_for_tourist(
+        db_session, assignment.tourist_id, _ask(assignment)
+    )
+    admin_id = package_service.get_package(
+        db_session, itinerary_owners["package_id"]
+    ).admin_id
+    other_package = package_service.create_package(
+        db_session, PackageCreate(name="Other", destination="Cusco", admin_id=admin_id)
+    ).id
+    other_guide = user_service.create_user(
+        db_session,
+        GuideCreate(
+            name="Other",
+            role="guide",
+            email="other@example.com",
+            password="x",
+            specialty="History",
+        ),
+    )
+    authorization_service.create_authorization(
+        db_session, other_package, other_guide.id, AuthorizationUpsert(can_generate=True)
+    )
+    replacement = itinerary_service.create_itinerary(
+        db_session,
+        ItineraryCreate(
+            creation_date=date(2026, 1, 1),
+            activity_count=1,
+            package_id=other_package,
+            guide_id=other_guide.id,
+        ),
+    )
+    replacement.status = ItineraryStatus.APPROVED
+    db_session.commit()
+
+    with pytest.raises(ValueError, match="same package"):
+        modification_request_service.update_for_guide(
+            db_session,
+            modification_request,
+            itinerary_owners["guide_id"],
+            ModificationRequestUpdate(
+                status=ModificationRequestStatus.RESOLVED,
+                result="Changed",
+                new_itinerary_id=replacement.id,
+            ),
+        )
+
+
+def test_to_detail_returns_the_names_the_screen_shows(
+    db_session, itinerary_owners, insert_activity
+):
+    assignment = _create_assignment(db_session, itinerary_owners)
+    activity = insert_activity("Museum")
+    _add_activity(db_session, assignment.itinerary_id, activity)
+    guide = _create_guide(db_session)
+    _add_to_group(db_session, assignment.tourist_id, guide)
+    modification_request = modification_request_service.create_for_tourist(
+        db_session, assignment.tourist_id, _ask(assignment, activity_ids=[activity.id])
+    )
+
+    detail = modification_request_service.to_detail(
+        db_session, modification_request, itinerary_owners["guide_id"]
+    )
+
+    assert detail.package_name == "Andes"
+    assert detail.tourist_name == "Ada"
+    assert detail.group_name == "Group"
+    assert detail.guide_name == "Gil"
+    assert detail.support_guide_name is None
+    assert detail.activity_names == ["Museum"]
+    assert detail.is_support is False
+
+
+def test_to_detail_marks_the_request_as_support_for_the_extra_guide(
+    db_session, itinerary_owners
+):
+    assignment = _create_assignment(db_session, itinerary_owners)
+    support = _create_guide(db_session, "eva@example.com")
+    modification_request = modification_request_service.create_for_tourist(
+        db_session, assignment.tourist_id, _ask(assignment, support_guide_id=support.id)
+    )
+
+    support_detail = modification_request_service.to_detail(
+        db_session, modification_request, support.id
+    )
+    assigned_detail = modification_request_service.to_detail(
+        db_session, modification_request, itinerary_owners["guide_id"]
+    )
+
+    assert support_detail.support_guide_name == "Gus"
+    assert support_detail.is_support is True
+    assert assigned_detail.is_support is False
+
+
+def test_list_support_guides_returns_the_other_authorized_guides(
+    db_session, itinerary_owners
+):
+    assignment = _create_assignment(db_session, itinerary_owners)
+    support = _create_guide(db_session, "eva@example.com")
+    authorization_service.create_authorization(
+        db_session, itinerary_owners["package_id"], support.id, AuthorizationUpsert()
+    )
+
+    guides = modification_request_service.list_support_guides(
+        db_session, assignment.tourist_id, assignment.itinerary_id
+    )
+
+    assert guides == [
+        modification_request_service.SupportGuideRead(
+            id=support.id, name="Gus", specialty="history"
+        )
+    ]
+
+
+def test_list_support_guides_requires_the_assignment(db_session, itinerary_owners):
+    tourist = user_service.create_user(
+        db_session,
+        TouristCreate(name="Ada", role="tourist", email="ada@example.com", password="x", age=30),
+    )
+
+    with pytest.raises(LookupError, match="Assignment"):
+        modification_request_service.list_support_guides(db_session, tourist.id, 999)
