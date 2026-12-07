@@ -81,3 +81,32 @@ class ModificationRequestRead(ORMSchema):
     status: ModificationRequestStatus
     result: str | None
     request_date: datetime
+
+
+class ModificationRequestDetail(ORMSchema):
+    """ModificationRequest with the names and activities the Requests screen shows."""
+
+    id: int
+    itinerary_id: int
+    package_id: int
+    package_name: str
+    tourist_id: int
+    tourist_name: str
+    group_name: str | None
+    guide_name: str
+    support_guide_name: str | None
+    is_support: bool
+    request_date: datetime
+    description: str
+    activity_names: list[str]
+    status: ModificationRequestStatus
+    result: str | None
+    new_itinerary_id: int | None
+
+
+class SupportGuideRead(BaseModel):
+    """Another guide of the package that can support a modification request (RF-30)."""
+
+    id: int
+    name: str
+    specialty: str | None
