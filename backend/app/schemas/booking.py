@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.models.status import BookingStatus
 from app.schemas.base import ORMSchema
@@ -18,7 +18,8 @@ class BookingCreate(BaseModel):
 
     Additional fields describe the requested start date, the preferred itinerary
     and the assigned itinerary, plus the current lifecycle status of the booking,
-    which defaults to ``pending``.
+    which defaults to ``pending``. A booking created as ``rejected`` must carry a
+    non-empty rejection reason.
     """
 
     tourist_id: int
@@ -29,6 +30,13 @@ class BookingCreate(BaseModel):
     itinerary_id: int | None = None
     rejection_reason: str | None = None
     status: BookingStatus = BookingStatus.PENDING
+
+    @model_validator(mode="after")
+    def _require_rejection_reason(self) -> "BookingCreate":
+        """Reject a booking created without a reason when its status is rejected."""
+        if self.status is BookingStatus.REJECTED and not (self.rejection_reason or "").strip():
+            raise ValueError("Rejection reason is required when status is rejected")
+        return self
 
 
 class BookingIn(BaseModel):

@@ -355,6 +355,33 @@ def test_rejected_without_reason_returns_422(client, db_session, as_user):
     assert response.status_code == 422
 
 
+def test_rejected_with_blank_reason_returns_422(client, db_session, as_user):
+    tourist = _create_tourist(client)
+    package = _create_package(client, db_session, approve=True)
+    with as_user(tourist["id"]):
+        client.post(
+            f"/api/packages/{package['id']}/bookings",
+            json={"requested_start_date": _future_date(30)},
+        )
+    response = client.patch(
+        f"/api/packages/{package['id']}/bookings/{tourist['id']}",
+        json={"status": "rejected", "rejection_reason": "   "},
+    )
+    assert response.status_code == 422
+
+
+def test_create_cannot_send_rejected_status_returns_422(client, db_session, as_user):
+    tourist = _create_tourist(client)
+    package = _create_package(client, db_session, approve=True)
+    with as_user(tourist["id"]):
+        response = client.post(
+            f"/api/packages/{package['id']}/bookings",
+            json={"requested_start_date": _future_date(30), "status": "rejected"},
+        )
+    assert response.status_code == 422
+    assert booking_service.get_booking(db_session, tourist["id"], package["id"]) is None
+
+
 def test_non_owner_cannot_cancel_returns_403(client, db_session, as_user):
     owner = _create_tourist(client, email="owner@example.com")
     other = _create_tourist(client, email="other@example.com")

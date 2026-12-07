@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from sqlalchemy import Date, ForeignKey, String
+from sqlalchemy import CheckConstraint, Date, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -16,6 +16,13 @@ class Booking(Base):
     """Association row linking a tourist to a package they are booked into."""
 
     __tablename__ = "bookings"
+    __table_args__ = (
+        CheckConstraint(
+            "status <> 'rejected' OR (rejection_reason IS NOT NULL "
+            "AND trim(rejection_reason) <> '')",
+            name="rejection_reason_required_when_rejected",
+        ),
+    )
 
     tourist_id: Mapped[int] = mapped_column(
         ForeignKey("tourists.id", ondelete="CASCADE"), primary_key=True
