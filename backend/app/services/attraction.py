@@ -48,6 +48,18 @@ def list_summaries(db: Session, viewer: User) -> list[AttractionSummary]:
     ]
 
 
+def get_summary(db: Session, attraction: Attraction, viewer: User) -> AttractionSummary:
+    """Return the attraction with how many activities the user can see there."""
+    count = db.scalar(
+        select(func.count(Activity.id)).where(
+            Activity.attraction_id == attraction.id, visible_to(viewer)
+        )
+    )
+    return AttractionSummary(
+        **AttractionRead.model_validate(attraction).model_dump(), activity_count=count or 0
+    )
+
+
 def get_detail(db: Session, attraction: Attraction, viewer: User) -> AttractionDetail:
     """Return the attraction with the activities the user can see and its connections."""
     activities = activities_by_attraction(db, attraction.id, viewer)

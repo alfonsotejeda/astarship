@@ -20,7 +20,7 @@ import { changedBoxes, changesText, pendingChanges } from "@/lib/people";
 import type { PermissionDraft } from "@/lib/people";
 import { GroupDrawer } from "./GroupDrawer";
 import { GuideDrawer, GuidesTab } from "./GuidesTab";
-import { approved, byName } from "./shared";
+import { byName } from "./shared";
 import { TouristDrawer } from "./TouristDrawer";
 import { TouristsTab } from "./TouristsTab";
 import "./PeoplePage.css";
@@ -166,7 +166,6 @@ export function PeoplePage() {
     drawer = (
       <GroupDrawer
         guides={byName(guides.data ?? [])}
-        packages={approved(packages.data ?? [])}
         isSaving={createGroup.isPending}
         onSave={handleCreateGroup}
         onClose={() => setEditor(null)}

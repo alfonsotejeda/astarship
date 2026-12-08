@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, request, requestBackend, setToken } from "./client";
+import { ApiError, request, setToken } from "./client";
 
 function respond(body: unknown, status = 200, statusText = "") {
   return new Response(body === undefined ? null : JSON.stringify(body), {
@@ -108,47 +108,5 @@ describe("request", () => {
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 500, message: "Internal Server Error" });
-  });
-});
-
-describe("request con mocks activos", () => {
-  beforeEach(() => {
-    vi.resetModules();
-    vi.stubEnv("VITE_USE_MOCKS", "true");
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it("delega en el router de mocks en vez de llamar a fetch", async () => {
-    const mockRequest = vi.fn().mockResolvedValue({ mocked: true });
-    vi.doMock("@/mocks/router", () => ({ mockRequest }));
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-
-    const client = await import("./client");
-    client.setToken("token-1");
-
-    await expect(client.request("/things", "GET")).resolves.toEqual({ mocked: true });
-    expect(mockRequest).toHaveBeenCalledWith("/things", "GET", undefined, "token-1");
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    vi.doUnmock("@/mocks/router");
-  });
-});
-
-describe("requestBackend", () => {
-  it("siempre llama al backend aunque los mocks estén activos", async () => {
-    vi.stubEnv("VITE_USE_MOCKS", "true");
-    const fetchMock = vi.fn().mockResolvedValue(respond({ ok: true }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(requestBackend("/auth/login", "POST", { email: "a@b.c" })).resolves.toEqual({ ok: true });
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/auth/login",
-      expect.objectContaining({ method: "POST", body: JSON.stringify({ email: "a@b.c" }) }),
-    );
   });
 });

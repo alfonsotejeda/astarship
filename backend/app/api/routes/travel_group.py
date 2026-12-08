@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps.auth import require_admin
 from app.db.session import get_db
-from app.schemas.travel_group import TravelGroupCreate, TravelGroupRead, TravelGroupUpdate
+from app.schemas.travel_group import TravelGroupCreate, TravelGroupSummary, TravelGroupUpdate
 from app.services import travel_group as travel_group_service
 from app.services import user as user_service
 
@@ -28,43 +28,48 @@ def _ensure_guide_exists(db: Session, guide_id: int) -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guide not found")
 
 
-@router.get("", response_model=list[TravelGroupRead])
-def list_travel_groups(db: Session = Depends(get_db)) -> list[TravelGroupRead]:
-    """List all travel groups."""
-    return travel_group_service.list_travel_groups(db)
+@router.get("", response_model=list[TravelGroupSummary])
+def list_travel_groups(db: Session = Depends(get_db)) -> list[TravelGroupSummary]:
+    """List all travel groups with their guide's name and tourist count."""
+    return travel_group_service.list_summaries(db)
 
 
-@router.get("/{travel_group_id}", response_model=TravelGroupRead)
-def get_travel_group(travel_group_id: int, db: Session = Depends(get_db)) -> TravelGroupRead:
+@router.get("/{travel_group_id}", response_model=TravelGroupSummary)
+def get_travel_group(travel_group_id: int, db: Session = Depends(get_db)) -> TravelGroupSummary:
     """Get a single travel group by id."""
-    return _get_travel_group_or_404(db, travel_group_id)
+    travel_group = _get_travel_group_or_404(db, travel_group_id)
+    return travel_group_service.get_summary(db, travel_group)
 
 
 @router.post(
     "",
-    response_model=TravelGroupRead,
+    response_model=TravelGroupSummary,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_admin)],
 )
 def create_travel_group(
     data: TravelGroupCreate, db: Session = Depends(get_db)
-) -> TravelGroupRead:
+) -> TravelGroupSummary:
     """Create a new travel group."""
     _ensure_guide_exists(db, data.guide_id)
-    return travel_group_service.create_travel_group(db, data)
+    travel_group = travel_group_service.create_travel_group(db, data)
+    return travel_group_service.get_summary(db, travel_group)
 
 
 @router.patch(
-    "/{travel_group_id}", response_model=TravelGroupRead, dependencies=[Depends(require_admin)]
+    "/{travel_group_id}",
+    response_model=TravelGroupSummary,
+    dependencies=[Depends(require_admin)],
 )
 def update_travel_group(
     travel_group_id: int, data: TravelGroupUpdate, db: Session = Depends(get_db)
-) -> TravelGroupRead:
+) -> TravelGroupSummary:
     """Update an existing travel group."""
     travel_group = _get_travel_group_or_404(db, travel_group_id)
     if data.guide_id is not None:
         _ensure_guide_exists(db, data.guide_id)
-    return travel_group_service.update_travel_group(db, travel_group, data)
+    travel_group = travel_group_service.update_travel_group(db, travel_group, data)
+    return travel_group_service.get_summary(db, travel_group)
 
 
 @router.delete(

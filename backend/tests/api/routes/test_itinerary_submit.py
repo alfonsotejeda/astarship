@@ -164,7 +164,7 @@ def submitted_and_validated(client, as_user, itinerary_owners, create_itinerary)
     with as_user(reviewer_id):
         response = client.post(
             f"/api/itineraries/{itinerary_id}/validations",
-            json={"guide_id": reviewer_id, "result": True, "observations": "Cumple"},
+            json={"result": "approve", "observations": "Cumple"},
         )
     assert response.status_code == 201
     return {"itinerary_id": itinerary_id, "reviewer_id": reviewer_id, "manager_id": manager_id}

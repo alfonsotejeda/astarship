@@ -37,6 +37,7 @@ def test_create_attraction_returns_201(client):
     body = response.json()
     assert body["id"] is not None
     assert {k: body[k] for k in PAYLOAD} == PAYLOAD
+    assert body["activity_count"] == 0
 
 
 def test_create_attraction_returns_422_for_invalid_coordinates(client):
@@ -45,8 +46,27 @@ def test_create_attraction_returns_422_for_invalid_coordinates(client):
     assert response.status_code == 422
 
 
-def test_create_attraction_returns_403_for_non_admin(client, as_user, guide_id):
+def test_create_attraction_is_allowed_for_a_guide(client, as_user, guide_id):
     with as_user(guide_id):
+        response = client.post("/api/attractions", json=PAYLOAD)
+
+    assert response.status_code == 201
+    assert response.json()["activity_count"] == 0
+
+
+def test_create_attraction_returns_403_for_a_tourist(client, as_user):
+    tourist_id = client.post(
+        "/api/users",
+        json={
+            "name": "Ada",
+            "role": "tourist",
+            "email": "ada@example.com",
+            "password": "x",
+            "age": 30,
+        },
+    ).json()["id"]
+
+    with as_user(tourist_id):
         response = client.post("/api/attractions", json=PAYLOAD)
 
     assert response.status_code == 403
@@ -158,6 +178,14 @@ def test_update_attraction_changes_only_sent_fields(client):
     assert response.json() == {**created, "name": "New"}
 
 
+def test_update_attraction_returns_its_activity_count(client, insert_activity):
+    activity = insert_activity()
+
+    response = client.patch(f"/api/attractions/{activity.attraction_id}", json={"name": "New"})
+
+    assert response.json()["activity_count"] == 1
+
+
 def test_update_attraction_returns_422_for_null_field(client):
     created = client.post("/api/attractions", json=PAYLOAD).json()
 
@@ -208,7 +236,9 @@ def activity_refs(client, guide_id):
 
 
 def _create_attraction(client, name):
-    return client.post("/api/attractions", json={**PAYLOAD, "name": name}).json()
+    created = client.post("/api/attractions", json={**PAYLOAD, "name": name}).json()
+    created.pop("activity_count")
+    return created
 
 
 def _add_activity(client, as_user, activity_refs, attraction, name):

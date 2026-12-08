@@ -81,35 +81,31 @@ function AssignContent({ packages, itineraries, groups }: AssignContentProps) {
   const [packageId, setPackageId] = useState(packages[0].id);
   const [itineraryId, setItineraryId] = useState<number | null>(null);
   const [groupId, setGroupId] = useState<number | null>(null);
-  const [startDate, setStartDate] = useState("");
+  // The trip starts on the day the itinerary is assigned for; today until it is moved
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [pending, setPending] = useState<Pending | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
   const pkg = packages.find(item => item.id === packageId) ?? packages[0];
   const approved = itineraries.filter(item => item.package_id === pkg.id && item.status === "approved");
   const itinerary = approved.find(item => item.id === itineraryId) ?? approved[0];
-  const packageGroups = groups.filter(item => item.package_id === pkg.id);
-  const group = packageGroups.find(item => item.id === groupId) ?? packageGroups[0];
-  // The group's trip start is the usual one, but it can be moved
-  const shownDate = startDate || group?.start_date || "";
+  // A group is not tied to a package: the package comes with the itinerary assigned to it
+  const group = groups.find(item => item.id === groupId) ?? groups[0];
 
   function changePackage(value: string) {
     setPackageId(Number(value));
     setItineraryId(null);
-    setGroupId(null);
-    setStartDate("");
   }
 
   function changeGroup(value: string) {
     setGroupId(Number(value));
-    setStartDate("");
   }
 
   function confirm() {
     if (!pending || !itinerary || !group) return;
     const count = pending.touristIds.length;
     assign.mutate(
-      { itineraryId: itinerary.id, user_ids: pending.touristIds, start_date: shownDate },
+      { itineraryId: itinerary.id, user_ids: pending.touristIds, start_date: startDate },
       {
         onSuccess: () => setDone(`${formatItineraryCode(itinerary.id)} asignado a ${touristCount(count)} de ${group.name}.`),
         onSettled: () => setPending(null),
@@ -160,22 +156,22 @@ function AssignContent({ packages, itineraries, groups }: AssignContentProps) {
               id="assignments-group"
               label="Grupo de viaje"
               options={
-                packageGroups.length > 0
-                  ? packageGroups.map(item => ({
+                groups.length > 0
+                  ? groups.map(item => ({
                       value: String(item.id),
                       label: `${item.name} · ${touristCount(item.tourist_count)}`,
                     }))
-                  : [{ value: "", label: "Sin grupos en este paquete" }]
+                  : [{ value: "", label: "Sin grupos de viaje" }]
               }
               value={group ? String(group.id) : ""}
-              disabled={packageGroups.length === 0}
+              disabled={groups.length === 0}
               onChange={event => changeGroup(event.target.value)}
             />
             <Field
               id="assignments-date"
               label="Fecha de inicio"
               type="date"
-              value={shownDate}
+              value={startDate}
               disabled={!group}
               onChange={event => setStartDate(event.target.value)}
             />
@@ -212,7 +208,7 @@ function AssignContent({ packages, itineraries, groups }: AssignContentProps) {
             <Panel>
               <EmptyState
                 icon="users"
-                title={`${pkg.name} no tiene grupos de viaje`}
+                title="Todavía no hay grupos de viaje"
                 action={<Button onClick={() => navigate("/people/tourists")}>Ir a Personas</Button>}
               >
                 Crea un grupo en Turistas y grupos para poder asignarle el itinerario.
@@ -248,7 +244,7 @@ function AssignContent({ packages, itineraries, groups }: AssignContentProps) {
         >
           <p className="assignments__text">
             {code} · {pkg.name} se asignará a {touristCount(pending.touristIds.length)} de {group.name}, empezando el{" "}
-            {formatDate(shownDate)}.
+            {formatDate(startDate)}.
           </p>
           <p className="assignments__text assignments__muted">
             Cada turista lo verá en Mis itinerarios.
