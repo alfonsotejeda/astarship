@@ -10,12 +10,7 @@ from app.models.status import BookingStatus, ItineraryStatus, ReviewStatus
 from app.schemas.authorization import AuthorizationUpsert
 from app.schemas.category import CategoryCreate
 from app.schemas.itinerary import ItineraryCreate
-from app.schemas.package import (
-    PackageCategoriesUpdate,
-    PackageCreate,
-    PackageRead,
-    PackageUpdate,
-)
+from app.schemas.package import PackageCategoriesUpdate, PackageCreate, PackageUpdate
 from app.schemas.user import AdminCreate, GuideCreate, TouristCreate
 from app.services import authorization as authorization_service
 from app.services import category as category_service
@@ -116,14 +111,14 @@ def test_delete_package_removes_it(db_session, admin_id):
     assert package_service.get_package(db_session, package.id) is None
 
 
-def test_list_packages_filters_by_status(db_session, admin_id):
+def test_list_packages_filters_by_status(db_session, admin_id, admin_viewer):
     approved = _create_package(db_session, admin_id, name="A", destination="Roma")
     _create_package(db_session, admin_id, name="B", destination="Roma")
     package_service.update_package(
         db_session, approved, PackageUpdate(status=ReviewStatus.APPROVED)
     )
 
-    result = package_service.list_packages(db_session, ReviewStatus.APPROVED)
+    result = package_service.list_packages(db_session, admin_viewer, ReviewStatus.APPROVED)
 
     assert [p.id for p in result] == [approved.id]
 
@@ -247,7 +242,14 @@ def insert_package(db_session, admin_id, category_ids):
     return insert
 
 
-def _queries_to_read_packages(db_session) -> int:
+def _read_all(db_session, viewer):
+    """List the packages the viewer sees, as the API returns them."""
+    return package_service.read_packages(
+        db_session, package_service.list_packages(db_session, viewer), viewer
+    )
+
+
+def _queries_to_read_packages(db_session, viewer) -> int:
     """Count the SQL queries of listing the packages as the API returns them."""
     engine = db_session.get_bind()
     queries = []
@@ -258,26 +260,25 @@ def _queries_to_read_packages(db_session) -> int:
     event.listen(engine, "before_cursor_execute", record)
     try:
         db_session.expire_all()  # forget what is loaded, as a new request would
-        for package in package_service.list_packages(db_session):
-            PackageRead.model_validate(package)
+        _read_all(db_session, viewer)
     finally:
         event.remove(engine, "before_cursor_execute", record)
     return len(queries)
 
 
 def test_listing_packages_takes_the_same_queries_however_many_there_are(
-    db_session, insert_package
+    db_session, insert_package, admin_viewer
 ):
     insert_package("A", "Roma")
     insert_package("B", "Roma")
     db_session.commit()
-    with_two = _queries_to_read_packages(db_session)
+    with_two = _queries_to_read_packages(db_session, admin_viewer)
 
     insert_package("C", "París")
     insert_package("D", "Lisboa")
     db_session.commit()
 
-    assert _queries_to_read_packages(db_session) == with_two
+    assert _queries_to_read_packages(db_session, admin_viewer) == with_two
 
 
 def _create_guide(db_session, name="Gil", email="gil@example.com"):
@@ -328,7 +329,7 @@ def _book(db_session, tourist, package, status):
     db_session.commit()
 
 
-def test_list_packages_counts_total_and_approved_itineraries(db_session, admin_id):
+def test_list_packages_counts_total_and_approved_itineraries(db_session, admin_id, admin_viewer):
     package = _create_package(db_session, admin_id, name="Andes", destination="Peru")
     guide = _create_guide(db_session)
     authorization_service.create_authorization(
@@ -340,7 +341,7 @@ def test_list_packages_counts_total_and_approved_itineraries(db_session, admin_i
     other = _create_package(db_session, admin_id, name="Alps", destination="Swiss")
     _create_itinerary(db_session, other, guide.id, ItineraryStatus.APPROVED)
 
-    by_id = {p.id: PackageRead.model_validate(p) for p in package_service.list_packages(db_session)}
+    by_id = {p.id: p for p in _read_all(db_session, admin_viewer)}
 
     assert by_id[package.id].total_itineraries == 3
     assert by_id[package.id].approved_itineraries == 1
@@ -348,7 +349,7 @@ def test_list_packages_counts_total_and_approved_itineraries(db_session, admin_i
     assert by_id[other.id].approved_itineraries == 1
 
 
-def test_enrolled_counts_pending_and_assigned_bookings(db_session, admin_id):
+def test_enrolled_counts_pending_and_assigned_bookings(db_session, admin_id, admin_viewer):
     package = _create_package(db_session, admin_id, name="Andes", destination="Peru")
     other = _create_package(db_session, admin_id, name="Alps", destination="Swiss")
     ada, ben, cleo, dan = (_create_tourist(db_session, n) for n in ("Ada", "Ben", "Cleo", "Dan"))
@@ -358,17 +359,17 @@ def test_enrolled_counts_pending_and_assigned_bookings(db_session, admin_id):
     _book(db_session, dan, package, BookingStatus.CANCELLED)
     _book(db_session, ada, other, BookingStatus.PENDING)
 
-    by_id = {p.id: PackageRead.model_validate(p) for p in package_service.list_packages(db_session)}
+    by_id = {p.id: p for p in _read_all(db_session, admin_viewer)}
 
     # A package with bookings but no itinerary yet still has its enrolled tourists.
     assert by_id[package.id].enrolled == 2
     assert by_id[other.id].enrolled == 1
 
 
-def test_list_packages_without_itineraries_has_zero_counters(db_session, admin_id):
+def test_list_packages_without_itineraries_has_zero_counters(db_session, admin_id, admin_viewer):
     _create_package(db_session, admin_id, name="Vacío", destination="Ningún sitio")
 
-    read = PackageRead.model_validate(package_service.list_packages(db_session)[0])
+    read = _read_all(db_session, admin_viewer)[0]
 
     assert read.total_itineraries == 0
     assert read.approved_itineraries == 0

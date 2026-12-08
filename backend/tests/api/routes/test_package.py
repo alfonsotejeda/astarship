@@ -9,7 +9,7 @@ from app.models.status import BookingStatus, ItineraryStatus
 from app.schemas.authorization import AuthorizationUpsert
 from app.schemas.itinerary import ItineraryCreate
 from app.schemas.package import PackageCreate
-from app.schemas.user import GuideCreate, TouristCreate
+from app.schemas.user import GuideCreate, OperationsManagerCreate, TouristCreate
 from app.services import authorization as authorization_service
 from app.services import itinerary as itinerary_service
 from app.services import package as package_service
@@ -519,3 +519,105 @@ def test_list_packages_returns_itinerary_and_enrollment_counts(client, db_sessio
     assert body[package.id]["total_itineraries"] == 3
     assert body[package.id]["approved_itineraries"] == 1
     assert body[package.id]["enrolled"] == 2
+
+
+# --- What each role gets (RNF-10) and the validation response (#342) -------------------
+
+
+@pytest.fixture
+def roles(client, db_session, admin_id):
+    """Two packages, Rome approved and Paris pending; Gil may generate only in Rome."""
+    rome = _create_package(client, admin_id, name="Roma clásica", destination="Roma")
+    paris = _create_package(client, admin_id, name="París", destination="París")
+    client.patch(f"/api/packages/{rome['id']}", json={"status": "approved"})
+    gil = user_service.create_user(
+        db_session,
+        GuideCreate(
+            name="Gil", role="guide", email="gil-roles@example.com", password="x", specialty="Arte"
+        ),
+    )
+    authorization_service.create_authorization(
+        db_session, rome["id"], gil.id, AuthorizationUpsert(can_generate=True)
+    )
+    manager = user_service.create_user(
+        db_session,
+        OperationsManagerCreate(
+            name="Mia", role="operations_manager", email="mia-roles@example.com", password="x"
+        ),
+    )
+    teo = user_service.create_user(
+        db_session,
+        TouristCreate(
+            name="Teo", role="tourist", email="teo-roles@example.com", password="x", age=30
+        ),
+    )
+    return {"rome": rome, "paris": paris, "gil": gil.id, "manager": manager.id, "teo": teo.id}
+
+
+def test_a_guide_lists_only_the_packages_where_it_holds_a_permission(client, as_user, roles):
+    with as_user(roles["gil"]):
+        response = client.get("/api/packages")
+
+    assert response.status_code == 200
+    [rome] = response.json()
+    assert rome["id"] == roles["rome"]["id"]
+    assert rome["my_permissions"] == ["generate_itinerary"]
+    assert rome["can_edit"] is False
+
+
+def test_a_package_the_guide_cant_see_is_a_404(client, as_user, roles):
+    with as_user(roles["gil"]):
+        assert client.get(f"/api/packages/{roles['paris']['id']}").status_code == 404
+        assert client.get(f"/api/packages/{roles['rome']['id']}").status_code == 200
+
+
+def test_a_tourist_lists_no_packages(client, as_user, roles):
+    with as_user(roles["teo"]):
+        response = client.get("/api/packages")
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_the_generator_gets_the_approved_packages_the_guide_can_generate(client, as_user, roles):
+    with as_user(roles["gil"]):
+        response = client.get("/api/packages", params={"permission": "generate_itinerary"})
+
+    assert [p["id"] for p in response.json()] == [roles["rome"]["id"]]
+
+
+def test_an_unknown_permission_is_rejected(client):
+    assert client.get("/api/packages", params={"permission": "fly"}).status_code == 422
+
+
+def test_the_admin_gets_names_people_and_actions(client, roles):
+    rome = client.get(f"/api/packages/{roles['rome']['id']}").json()
+
+    assert rome["admin_name"] == "Ada"
+    assert [(p["name"], p["permissions"]) for p in rome["people"]] == [
+        ("Gil", ["generate_itinerary"]),
+        ("Mia", ["validate_itinerary", "validate_package"]),
+    ]
+    assert rome["my_permissions"] == []
+    assert rome["can_edit"] is True
+    assert rome["last_validation"] is None
+
+
+def test_validating_returns_the_package_as_the_screen_shows_it(client, as_user, roles):
+    paris = roles["paris"]["id"]
+    with as_user(roles["manager"]):
+        before = client.get(f"/api/packages/{paris}").json()
+        response = client.post(
+            f"/api/packages/{paris}/validations",
+            json={"result": "rejected", "observations": "Faltan categorías."},
+        )
+
+    assert before["can_validate"] is True
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "rejected"
+    assert body["can_validate"] is False
+    assert body["last_validation"]["result"] == "rejected"
+    assert body["last_validation"]["reviewer_name"] == "Mia"
+    assert body["last_validation"]["observations"] == "Faltan categorías."
+
