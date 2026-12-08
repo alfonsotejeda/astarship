@@ -3,32 +3,15 @@ import type { FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/auth/AuthContext";
 import { HOME_BY_ROLE, ROLE_LABEL } from "@/app/providers/auth/roles";
-import type { User } from "@/app/providers/auth/roles";
 import { Alert } from "@/components/Alert/Alert";
 import { Button } from "@/components/Button/Button";
 import { Checkbox } from "@/components/Checkbox/Checkbox";
 import { Field } from "@/components/Field/Field";
-import type { IconName } from "@/components/Icon/icons";
 import Particles from "@/components/Particles/Particles";
 import { createAccount, signIn } from "@/lib/api/auth";
 import type { BackendRole, RegisterRequest } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import "./LoginPage.css";
-
-// Demo logins until every screen talks to the backend; ids match src/mocks/data/users.ts
-const MOCK_USERS: User[] = [
-  { id: 1, name: "Laura Pérez", role: "guide" },
-  { id: 5, name: "Marta Rivas", role: "manager" },
-  { id: 6, name: "Daniel Ortega", role: "tourist" },
-  { id: 4, name: "Rosa Fernández", role: "admin" },
-];
-
-const ROLE_ICON: Record<User["role"], IconName> = {
-  guide: "layers",
-  manager: "check-circle",
-  tourist: "calendar",
-  admin: "shield",
-};
 
 const REGISTER_ROLE_OPTIONS = [
   { value: "tourist", label: ROLE_LABEL.tourist },
@@ -363,19 +346,6 @@ export function LoginPage() {
           </p>
 
           <div className="login__demo">
-            <span className="login__demo-title">Accesos de demostración</span>
-            <div className="login__demo-grid">
-              {MOCK_USERS.map((mock) => (
-                <Button
-                  key={mock.role}
-                  icon={ROLE_ICON[mock.role]}
-                  aria-label={`Entrar como ${ROLE_LABEL[mock.role].toLowerCase()}`}
-                  onClick={() => login(mock, `mock-${mock.id}`)}
-                >
-                  {ROLE_LABEL[mock.role]}
-                </Button>
-              ))}
-            </div>
             <Button
               variant="ghost"
               icon="layers"

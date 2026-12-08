@@ -134,7 +134,7 @@ Sin issue todavía:
 |---|---|
 | Comprobación de rol repetida | Las 11 páginas repiten `if (user.role …) return <Navigate to={HOME_BY_ROLE[…]} />`. Funciona, pero debe vivir en el router: cada ruta declara sus `roles` y un único guard redirige. |
 | Ruta comodín | `*` lleva a `/login` aunque haya sesión. Debe llevar a la página de inicio del rol o a una 404. |
-| Integración con el backend | `backend/app/api/routes` no tiene attractions, bookings, validaciones, visits, ratings, reviews ni reports. Esas pantallas solo funcionan con `VITE_USE_MOCKS=true`. Cada funcionalidad nueva necesita su mock y su endpoint. |
+| Integración con el backend | Los mocks se eliminaron (2026-12-08): todas las pantallas consumen la API real. Quedan rotas las que dependen de contratos pendientes: Paquetes y el filtro `?permission=` (#342), el campo `review` y los opcionales de itinerarios (#337), duplicados de actividades (#54) y el generador (`/itineraries/generate` devuelve una vista previa, sin `avoid_late_high_effort` ni descartadas). |
 | Contadores en el menú | El contador de *Pendientes* del admin se generaliza: jefe (por revisar), guía (solicitudes nuevas), turista (solicitud resuelta, reserva asignada o rechazada). Cubre lo que haría un sistema de notificaciones sin construirlo. |
 
 Orden recomendado: comprobación de rol y ruta comodín (pequeños), integración con el

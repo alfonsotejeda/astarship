@@ -115,23 +115,16 @@ src/
 ├── hooks/        hooks compartidos (useMediaQuery…)
 ├── lib/          cliente de la API, hooks de react-query, exportar PDF, formato de fechas y números
 │   └── api/        un archivo por recurso (packages.ts, activities.ts…): tipos del contrato, llamadas y hooks
-├── mocks/        backend falso mientras no existan los endpoints de §6
-│   ├── data/       las «tablas» de ejemplo, sacadas de los artboards
-│   ├── handlers/   un archivo por recurso con sus rutas (`GET /packages`…)
-│   └── router.ts   reúne los handlers; `request()` lo usa si `VITE_USE_MOCKS=true`
 └── styles/       tokens.css (copiado del Design System), index.css
 ```
 
 **Datos de las páginas:** una página nunca trae datos escritos a mano. Pide todo con los
 hooks de `lib/api/<recurso>.ts`, cuyos tipos siguen la respuesta del backend (snake_case).
-Mientras el endpoint no exista, se añade su handler en `mocks/handlers/` con los datos del
-artboard en `mocks/data/`. Con `VITE_USE_MOCKS=true` (por defecto en `.env.development`) la
-app responde desde ahí; cuando el backend lo implemente, se pone a `false` y la página no cambia.
+Todas las peticiones van al backend real: si una página necesita un endpoint o un campo que
+aún no existe, se implementa en el backend (no hay datos falsos en el frontend).
 
 Los permisos (qué ve cada rol, quién puede validar) los aplica la API, no la página: la
-respuesta ya trae lo que el usuario puede ver y campos como `is_mine` o `review`. En los
-mocks, el login de demostración guarda el token `mock-<id>` y el router lo usa para saber
-quién pide. Lo que comparten varias páginas sobre un mismo dominio (estados, paradas,
+respuesta ya trae lo que el usuario puede ver y campos como `is_mine` o `review`. Lo que comparten varias páginas sobre un mismo dominio (estados, paradas,
 criterios, PDF de un itinerario) va en `lib/<dominio>.ts`, como `lib/itinerary.ts`.
 
 **Convenciones:**
@@ -453,8 +446,8 @@ y el frontend (`frontend/src/lib/api/reports.ts`) las consume tal cual. El conve
     `high_effort`
 
 Las respuestas vacías (sin filas) mantienen las mismas claves, con listas vacías y el
-`summary` a cero. Smoke test: con `VITE_USE_MOCKS=false` las cuatro pestañas cargan datos
-de la API sin 404 ni series vacías.
+`summary` a cero. Smoke test: las cuatro pestañas cargan datos de la API sin 404 ni series
+vacías.
 
 ---
 

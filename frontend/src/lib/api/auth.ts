@@ -1,5 +1,5 @@
 import type { Role, User } from "@/app/providers/auth/roles";
-import { requestBackend, setToken } from "./client";
+import { request, setToken } from "./client";
 
 // Roles as the API names them. The UI calls operations_manager "manager".
 export type BackendRole = "admin" | "guide" | "operations_manager" | "tourist";
@@ -45,16 +45,16 @@ export function toAuthUser(user: BackendUser): User {
 }
 
 export async function createAccount(body: RegisterRequest): Promise<BackendUser> {
-  return requestBackend<BackendUser>("/users", "POST", body);
+  return request<BackendUser>("/users", "POST", body);
 }
 
 export async function getCurrentUser(): Promise<User> {
-  return toAuthUser(await requestBackend<BackendUser>("/auth/me"));
+  return toAuthUser(await request<BackendUser>("/auth/me"));
 }
 
 // Exchanges credentials for a token and loads the user they belong to
 export async function signIn(credentials: LoginRequest): Promise<AuthSession> {
-  const { access_token: token } = await requestBackend<TokenResponse>(
+  const { access_token: token } = await request<TokenResponse>(
     "/auth/login",
     "POST",
     credentials,

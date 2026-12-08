@@ -22,8 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // A stored token may have expired or the user may have been deleted
   useEffect(() => {
     const session = initialSession;
-    // Demo sessions are local-only; there is no backend user to validate
-    if (!session || session.token.startsWith("mock-")) return;
+    if (!session) return;
 
     let active = true;
     getCurrentUser()
