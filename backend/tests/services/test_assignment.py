@@ -52,7 +52,15 @@ def _approve(db_session, itinerary):
 
 def _book(db_session, tourist, itinerary, status=BookingStatus.PENDING):
     """Enroll the tourist in the package of the itinerary."""
-    db_session.add(Booking(tourist_id=tourist.id, package_id=itinerary.package_id, status=status))
+    reason = "No disponible" if status is BookingStatus.REJECTED else None
+    db_session.add(
+        Booking(
+            tourist_id=tourist.id,
+            package_id=itinerary.package_id,
+            status=status,
+            rejection_reason=reason,
+        )
+    )
     db_session.commit()
 
 

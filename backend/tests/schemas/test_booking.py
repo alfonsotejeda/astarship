@@ -59,6 +59,27 @@ def test_create_accepts_new_optional_fields():
     assert booking.status is BookingStatus.REJECTED
 
 
+def test_create_rejects_rejected_status_without_reason():
+    with pytest.raises(ValidationError, match="(?i)rejection reason"):
+        BookingCreate(
+            tourist_id=1,
+            package_id=2,
+            booking_date=date(2026, 10, 1),
+            status=BookingStatus.REJECTED,
+        )
+
+
+def test_create_rejects_rejected_status_with_blank_reason():
+    with pytest.raises(ValidationError, match="(?i)rejection reason"):
+        BookingCreate(
+            tourist_id=1,
+            package_id=2,
+            booking_date=date(2026, 10, 1),
+            rejection_reason="   ",
+            status=BookingStatus.REJECTED,
+        )
+
+
 def test_create_rejects_non_integer_ids():
     with pytest.raises(ValidationError):
         BookingCreate(tourist_id="abc", package_id=1, booking_date=date(2026, 10, 1))

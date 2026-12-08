@@ -63,7 +63,15 @@ def create_booking(db: Session, data: BookingCreate) -> Booking:
     ``pending`` or ``assigned`` duplicate raises ``ValueError``. A
     ``cancelled``/``rejected`` row is reused in place: it is reset to
     ``pending`` with cleared dates/reason.
+
+    Raises:
+        ValueError: if the booking is created as ``rejected`` without a reason,
+            the tourist or package does not exist, the itinerary does not
+            exist, or the pair already has a pending/assigned booking.
     """
+    if data.status is BookingStatus.REJECTED and not (data.rejection_reason or "").strip():
+        raise ValueError("Rejection reason is required when status is rejected")
+
     tourist = db.get(Tourist, data.tourist_id)
     if tourist is None:
         raise ValueError("Tourist not found")
@@ -134,7 +142,7 @@ def update_booking(db: Session, booking: Booking, data: BookingUpdate) -> Bookin
 
     new_status = update_data.get("status", booking.status)
     new_reason = update_data.get("rejection_reason", booking.rejection_reason)
-    if new_status is BookingStatus.REJECTED and not new_reason:
+    if new_status is BookingStatus.REJECTED and not (new_reason or "").strip():
         raise ValueError("Rejection reason is required when status is rejected")
 
     for field, value in update_data.items():

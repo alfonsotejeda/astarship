@@ -124,6 +124,56 @@ def test_create_booking_rejects_duplicate_pair(db_session):
         )
 
 
+def test_create_booking_rejects_rejected_status_without_reason(db_session):
+    tourist = _create_tourist(db_session)
+    package = _create_package(db_session)
+    data = BookingCreate(
+        booking_date=date(2026, 10, 1), tourist_id=tourist.id, package_id=package.id
+    )
+    # Bypass the schema validator to exercise the service guard on its own.
+    data.status = BookingStatus.REJECTED
+
+    with pytest.raises(ValueError, match="(?i)rejection reason"):
+        booking_service.create_booking(db_session, data)
+
+    assert booking_service.get_booking(db_session, tourist.id, package.id) is None
+
+
+def test_create_booking_rejects_rejected_status_with_blank_reason(db_session):
+    tourist = _create_tourist(db_session)
+    package = _create_package(db_session)
+    data = BookingCreate(
+        booking_date=date(2026, 10, 1), tourist_id=tourist.id, package_id=package.id
+    )
+    data.status = BookingStatus.REJECTED
+    data.rejection_reason = "   "
+
+    with pytest.raises(ValueError, match="(?i)rejection reason"):
+        booking_service.create_booking(db_session, data)
+
+    assert booking_service.get_booking(db_session, tourist.id, package.id) is None
+
+
+def test_create_booking_persists_rejected_with_reason(db_session):
+    tourist = _create_tourist(db_session)
+    package = _create_package(db_session)
+
+    booking = booking_service.create_booking(
+        db_session,
+        BookingCreate(
+            booking_date=date(2026, 10, 1),
+            tourist_id=tourist.id,
+            package_id=package.id,
+            status=BookingStatus.REJECTED,
+            rejection_reason="Sin cupos",
+        ),
+    )
+
+    assert booking.status is BookingStatus.REJECTED
+    assert booking.rejection_reason == "Sin cupos"
+    assert booking.resolved_date == date.today()
+
+
 def test_create_booking_allows_same_tourist_in_other_package(db_session):
     tourist = _create_tourist(db_session)
     package_a = _create_package(db_session, name="A", destination="Roma")
@@ -462,6 +512,27 @@ def test_update_booking_rejects_requires_reason(db_session):
     with pytest.raises(ValueError, match="(?i)rejection reason"):
         booking_service.update_booking(
             db_session, booking, BookingUpdate(status=BookingStatus.REJECTED)
+        )
+
+
+def test_update_booking_rejects_blank_reason(db_session):
+    tourist = _create_tourist(db_session)
+    package = _create_package(db_session)
+    booking = booking_service.create_booking(
+        db_session,
+        BookingCreate(
+            tourist_id=tourist.id,
+            package_id=package.id,
+            booking_date=date(2026, 10, 1),
+            status=BookingStatus.PENDING,
+        ),
+    )
+
+    with pytest.raises(ValueError, match="(?i)rejection reason"):
+        booking_service.update_booking(
+            db_session,
+            booking,
+            BookingUpdate(status=BookingStatus.REJECTED, rejection_reason="   "),
         )
 
 
