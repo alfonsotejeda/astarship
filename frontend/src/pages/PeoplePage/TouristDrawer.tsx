@@ -27,10 +27,8 @@ export function TouristDrawer({ tourist, groupId, groups, packages, isSaving, on
   const [password, setPassword] = useState("");
   const [age, setAge] = useState(tourist ? String(tourist.age) : "");
   const [travelGroupId, setTravelGroupId] = useState(String(groupId));
-  // A new tourist starts enrolled in its group's package
-  const [packageIds, setPackageIds] = useState(
-    tourist?.packages.map(pkg => pkg.id) ?? [groups.find(group => group.id === groupId)?.package_id ?? 0].filter(Boolean),
-  );
+  // A group has no package of its own, so a new tourist starts with none picked
+  const [packageIds, setPackageIds] = useState(tourist?.packages.map(pkg => pkg.id) ?? []);
   const [showErrors, setShowErrors] = useState(false);
 
   const ageValue = Number(age);
