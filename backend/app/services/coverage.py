@@ -6,6 +6,7 @@ from app.models.category import Category
 from app.models.coverage import Coverage
 from app.models.package import Package
 from app.schemas.coverage import CoverageCreate
+from app.services import package as package_service
 
 
 # Auxiliary Methods
@@ -39,6 +40,7 @@ def packages_by_category(category_id: int, db: Session) -> list[Package]:
     """Return all packages associated with the specified category."""
     category = get_category_or_raise(category_id, db)
     list_packages = [p.package for p in category.category_packages]
+    package_service.attach_package_counters(db, list_packages)
     return list_packages
 
 

@@ -12,6 +12,7 @@ from app.models.package import Package
 from app.models.status import BookingStatus
 from app.models.user.tourist import Tourist
 from app.schemas.booking import BookingCreate, BookingUpdate
+from app.services import package as package_service
 
 
 def list_bookings(
@@ -195,4 +196,6 @@ def get_packages_for_tourist(db: Session, tourist_id: int) -> list[Package]:
         .join(Booking, Package.id == Booking.package_id)
         .where(Booking.tourist_id == tourist_id)
     )
-    return list(db.scalars(statement))
+    packages = list(db.scalars(statement))
+    package_service.attach_package_counters(db, packages)
+    return packages

@@ -4,6 +4,17 @@ from datetime import date
 
 import pytest
 
+from app.models.assignment import Assignment
+from app.models.status import ItineraryStatus
+from app.schemas.authorization import AuthorizationUpsert
+from app.schemas.itinerary import ItineraryCreate
+from app.schemas.package import PackageCreate
+from app.schemas.user import GuideCreate, TouristCreate
+from app.services import authorization as authorization_service
+from app.services import itinerary as itinerary_service
+from app.services import package as package_service
+from app.services import user as user_service
+
 
 @pytest.fixture
 def admin_id(client):
@@ -405,3 +416,106 @@ def test_put_package_categories_requires_admin(client, as_user, admin_id, catego
 
     assert response.status_code == 403
     assert client.get(f"/api/packages/{created['id']}").json()["categories"] == []
+
+
+def test_list_packages_returns_itinerary_and_enrollment_counts(client, db_session, admin_id):
+    package = package_service.create_package(
+        db_session, PackageCreate(name="Andes", destination="Peru", admin_id=admin_id)
+    )
+    guide = user_service.create_user(
+        db_session,
+        GuideCreate(
+            name="Gil",
+            role="guide",
+            email="gil@example.com",
+            password="x",
+            specialty="History",
+        ),
+    )
+    authorization_service.create_authorization(
+        db_session, package.id, guide.id, AuthorizationUpsert(can_generate=True)
+    )
+    ada = user_service.create_user(
+        db_session,
+        TouristCreate(
+            name="Ada",
+            role="tourist",
+            email="ada-route@example.com",
+            password="x",
+            age=30,
+        ),
+    )
+    ben = user_service.create_user(
+        db_session,
+        TouristCreate(
+            name="Ben",
+            role="tourist",
+            email="ben-route@example.com",
+            password="x",
+            age=31,
+        ),
+    )
+
+    approved = itinerary_service.create_itinerary(
+        db_session,
+        ItineraryCreate(
+            creation_date=date(2026, 1, 1),
+            activity_count=2,
+            package_id=package.id,
+            guide_id=guide.id,
+        ),
+    )
+    approved.status = ItineraryStatus.APPROVED
+    pending = itinerary_service.create_itinerary(
+        db_session,
+        ItineraryCreate(
+            creation_date=date(2026, 1, 2),
+            activity_count=2,
+            package_id=package.id,
+            guide_id=guide.id,
+        ),
+    )
+    pending.status = ItineraryStatus.PENDING
+    rejected = itinerary_service.create_itinerary(
+        db_session,
+        ItineraryCreate(
+            creation_date=date(2026, 1, 3),
+            activity_count=2,
+            package_id=package.id,
+            guide_id=guide.id,
+        ),
+    )
+    rejected.status = ItineraryStatus.REJECTED
+    db_session.commit()
+
+    db_session.add_all(
+        [
+            Assignment(
+                itinerary_id=approved.id,
+                tourist_id=ada.id,
+                assignment_date=date(2026, 2, 1),
+                admin_id=admin_id,
+            ),
+            Assignment(
+                itinerary_id=approved.id,
+                tourist_id=ben.id,
+                assignment_date=date(2026, 2, 1),
+                admin_id=admin_id,
+            ),
+            Assignment(
+                itinerary_id=pending.id,
+                tourist_id=ada.id,
+                assignment_date=date(2026, 2, 1),
+                admin_id=admin_id,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get("/api/packages")
+
+    assert response.status_code == 200
+    body = {p["id"]: p for p in response.json()}
+    assert body[package.id]["total_itineraries"] == 3
+    assert body[package.id]["approved_itineraries"] == 1
+    assert body[package.id]["enrolled"] == 2
