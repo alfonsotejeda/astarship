@@ -243,7 +243,7 @@ RNF-01 & \textbf{Rendimiento.} El itinerario del día debe entregarse sin demora
 RNF-02 & \textbf{La red de atracciones no se modela como tabla del esquema relacional.} Se gestiona de forma independiente para poder navegarla con agilidad. \\ \hline
 RNF-03 & \textbf{Multiplataforma.} Accesible desde cualquier sistema; una aplicación web es suficiente. \\ \hline
 RNF-04 & \textbf{Arquitectura desacoplada, extensible y mantenible.} \\ \hline
-RNF-05 & \textbf{Patrones de diseño.} Al menos dos implementados y justificados (Strategy para el algoritmo de rutas, sección \ref{sec:red}). \\ \hline
+RNF-05 & \textbf{Patrones de diseño.} Al menos dos implementados y justificados: Strategy para el algoritmo de rutas (sección \ref{sec:red}) y Repository para las consultas analíticas de reportes (sección \ref{sec:repository}). \\ \hline
 RNF-06 & \textbf{Documentación.} Docstrings en todo el código, verificados automáticamente. \\ \hline
 RNF-07 & \textbf{Pruebas unitarias} de back-end y front-end. \\ \hline
 RNF-08 & \textbf{Control de versiones} (Git + GitHub). \\ \hline
@@ -417,7 +417,7 @@ DIJKSTRA(grafo, origen, destino, peso):
     devolver SIN_CAMINO
 \end{Verbatim}
 \subsubsection{Intercambio del algoritmo con el patrón Strategy}
-El algoritmo de búsqueda y su criterio de optimización (tiempo o costo) se encapsulan tras una interfaz común, de modo que el servicio que propone alternativas no conoce el algoritmo concreto y puede cambiarse sin modificarlo. Dijkstra es la estrategia por defecto, pero el patrón se mantiene para poder incorporar otras búsquedas (por ejemplo A*, búsqueda bidireccional o BFS por número de transbordos) sin alterar el resto del sistema. Este es uno de los dos patrones de diseño exigidos por RNF-05, junto con el que se elija y justifique en el resto de la aplicación.
+El algoritmo de búsqueda y su criterio de optimización (tiempo o costo) se encapsulan tras una interfaz común, de modo que el servicio que propone alternativas no conoce el algoritmo concreto y puede cambiarse sin modificarlo. Dijkstra es la estrategia por defecto, pero el patrón se mantiene para poder incorporar otras búsquedas (por ejemplo A*, búsqueda bidireccional o BFS por número de transbordos) sin alterar el resto del sistema. Este es uno de los dos patrones de diseño exigidos por RNF-05; el segundo es Repository para las consultas analíticas de reportes (sección \ref{sec:repository}).
 
 {\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.15}
 \begin{longtable}{|>{\raggedright\arraybackslash}p{2.98cm}|>{\raggedright\arraybackslash}p{5.08cm}|>{\raggedright\arraybackslash}p{7.48cm}|}
@@ -469,6 +469,39 @@ Añadir un nuevo criterio o un algoritmo distinto de Dijkstra (por ejemplo, A*, 
 \item Si no hay camino o ninguna candidata es alcanzable, se responde con una lista vacía, no con un error.
 \end{itemize}
 \textit{Supuestos que debe confirmar el equipo:} los nombres y la semántica exacta de \texttt{activity} y \texttt{time}, la selección del criterio (tiempo o costo) mediante un parámetro adicional, y la forma de la respuesta no están fijados en el enunciado ni en \texttt{requisitos.md}; aquí se proponen como diseño inicial. Dado que RNF-01 exige respuestas sin demora perceptible, el grafo se mantiene en memoria (con caché si hace falta) y no se consulta la base de datos en cada expansión de nodo.
+
+\subsection{Patrón Repository para consultas analíticas (RNF-05)}\label{sec:repository}
+El segundo patrón de diseño exigido por RNF-05 se aplica a las consultas analíticas de reportes (RC-1 a RC-6). Antes de la refactorización, \texttt{report\_service} mezclaba dos responsabilidades: construir/ejecutar consultas SQLAlchemy y transformar resultados en filas, gráficos y resúmenes. Se introduce el patrón \textbf{Repository} para aislar el acceso a datos del cálculo de negocio.
+
+{\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{2.98cm}|>{\raggedright\arraybackslash}p{5.08cm}|>{\raggedright\arraybackslash}p{7.48cm}|}
+\caption{Roles del patrón Repository en los reportes.}\label{tab:repository}\\ \hline
+\rowcolor{gray!20} \textbf{Rol} & \textbf{Elemento} & \textbf{Responsabilidad} \\ \hline
+\endfirsthead
+\hline \rowcolor{gray!20} \textbf{Rol} & \textbf{Elemento} & \textbf{Responsabilidad} \\ \hline
+\endhead
+Repository & \texttt{ReportRepository} (\texttt{backend/app/repositories/report.py}) & Encapsula los \texttt{select}/\texttt{execute}/\texttt{scalar} de RC-1 a RC-6 y devuelve filas/valores primitivos. \\ \hline
+Cliente del repositorio & \texttt{report\_service} (\texttt{backend/app/services/report.py}) & Orquesta el repositorio, aplica cálculo/ordenación en memoria y construye los DTOs \texttt{Rc*Report}. \\ \hline
+Fuente de datos & SQLAlchemy \texttt{Session} + modelos ORM & Ejecuta las consultas sobre PostgreSQL/SQLite sin exponer SQL al endpoint. \\ \hline
+Consumidor & Endpoints \texttt{/reports/rc1..rc6} & Mantienen el mismo contrato HTTP; solo delegan en el servicio. \\ \hline
+\end{longtable}}
+\vspace{2pt}
+\begin{Verbatim}[fontsize=\scriptsize,frame=single,framesep=2mm]
+class ReportRepository:
+    def __init__(self, db: Session): self.db = db
+    def list_itineraries(...): ...      # RC-1
+    def list_activity_uses(...): ...     # RC-2
+    def list_validation_rows(...): ...   # RC-3
+    def list_rc4_activity_rows(...): ... # RC-4
+    def list_rc5_itineraries(...): ...   # RC-5
+    def list_rc6_visit_rows(...): ...    # RC-6
+
+def rc1_generated_itineraries(db: Session, ... ) -> Rc1Report:
+    repo = ReportRepository(db)
+    rows = repo.list_itineraries(...)
+    ... # cálculo y armado del DTO
+\end{Verbatim}
+La separación permite cambiar consultas (por ejemplo, optimizar SQL o mover una RC a SQL directo, según PA-9) sin modificar la ruta ni el formato de respuesta, y mantiene al servicio enfocado en reglas de reporte. Con Strategy (sección \ref{sec:red}) y Repository quedan cubiertos los dos patrones exigidos por RNF-05.
 
 \newpage
 \section{Especificación de las restricciones de integridad}
@@ -840,7 +873,7 @@ Durante el análisis se detectaron los siguientes puntos; los ya resueltos se ma
 \item \textbf{PA-7 (cerrado). Autorización.} Authorization es un dato de negocio (qué paquetes atiende un guía y si puede generar o validar) y vive en el esquema; los permisos de aplicación son fijos por rol y se comprueban en la capa de aplicación, sin entidad propia.
 \item \textbf{PA-8.} Los atributos de atracción, actividad, itinerario y grupo de viaje son decisiones del equipo no respaldadas por el enunciado.
 \item \textbf{PA-9.} ORM o SQL directo: se propone ORM para el CRUD y SQL escrito a mano para las seis consultas analíticas.
-\item \textbf{PA-10 (cerrado).} El algoritmo para recorrer la red de atracciones queda resuelto en favor de \textbf{Dijkstra} con peso intercambiable (tiempo o costo), manteniendo A* como estrategia alternativa tras la interfaz del patrón Strategy, según se justifica en la sección \ref{sec:red}. El cierre está recogido en \texttt{requisitos.md} (sección 3.7 y PA-10).
+\item \textbf{PA-10 (cerrado).} El algoritmo para recorrer la red de atracciones queda resuelto en favor de \textbf{Dijkstra} con peso intercambiable (tiempo o costo), manteniendo A* como estrategia alternativa tras la interfaz del patrón Strategy, según se justifica en la sección \ref{sec:red}. El segundo patrón exigido por RNF-05 es \textbf{Repository}, aplicado a las consultas analíticas RC-1 a RC-6 (sección \ref{sec:repository}). El cierre está recogido en \texttt{requisitos.md} (sección 3.7 y PA-10).
 \end{itemize}
 Además se señalan cinco mejoras de diseño: (1) \texttt{Itinerary.ActivityCount} es un atributo derivado (cardinal de ItineraryComposition), redundancia inter-relacional que la normalización no detecta —según se razona en el cuadro \ref{tab:dominio}— y que debe controlarse mediante restricción o vista; (2) \texttt{Order} es palabra reservada en SQL y conviene renombrarlo (p. ej., \texttt{Position}); (3) la llave (ID\_Itinerary, ID\_Activity) de ItineraryComposition impide repetir una actividad en un mismo itinerario, lo cual es coherente con la generación equilibrada pero debe confirmarse; (4) cinco relaciones llevan una fecha dentro de la llave primaria (ItineraryValidation, ItineraryApproval, PackageValidation, ActivityValidation y ModificationRequest) para admitir repeticiones del mismo par de participantes; es frágil, porque dos registros con el mismo instante colisionan, y un identificador propio con la fecha como atributo sería más robusto y simplificaría el cubrimiento de la sección \ref{sec:cubrimiento}; (5) la agregación PackageValidation no responde a ningún requerimiento del enunciado —ninguna consulta la usa y ningún RF pide validar paquetes—, de modo que hay que justificarla como decisión del equipo o retirarla.
 

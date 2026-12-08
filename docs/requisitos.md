@@ -381,8 +381,12 @@ actividad no se pueda realizar en el horario previsto.
   alternativa, pero dejan de ser una dependencia del algoritmo base (afecta a
   [PA-8](#pa-8-atributos-que-el-enunciado-no-define)).
 
-**Queda pendiente** elegir y justificar el **segundo** patrón de diseño que exige RNF-05:
-Strategy cubre solo uno de los dos.
+**Segundo patrón (RNF-05, cerrado para la capa de reportes):** se aplica **Repository** a
+las consultas analíticas RC-1 a RC-6. `backend/app/repositories/report.py` encapsula el
+acceso a datos SQLAlchemy (`select/execute/scalar`) y `backend/app/services/report.py`
+conserva la orquestación/cálculo y el contrato de respuesta. Esto separa persistencia de
+reglas de reporte, facilita optimizar o mover consultas a SQL directo (PA-9) sin tocar
+endpoints, y refuerza RNF-04.
 
 ---
 
