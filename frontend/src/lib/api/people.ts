@@ -23,15 +23,12 @@ export interface Authorization {
   can_validate: boolean;
 }
 
+// A group has no package or dates of its own: they come with the itinerary each tourist is assigned
 export interface TravelGroup {
   id: number;
   name: string;
   guide_id: number;
   guide_name: string;
-  package_id: number;
-  package_name: string;
-  start_date: string;
-  end_date: string;
   tourist_count: number;
 }
 
@@ -57,13 +54,9 @@ export interface GuideForm {
   specialty: string;
 }
 
-// The backend keeps only name and guide (#3); package and dates come with the group's trip
 export interface GroupForm {
   name: string;
   guide_id: number;
-  package_id: number;
-  start_date: string;
-  end_date: string;
 }
 
 export interface TouristForm {

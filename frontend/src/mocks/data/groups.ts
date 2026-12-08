@@ -2,9 +2,8 @@ export interface TravelGroupRecord {
   id: number;
   name: string;
   guide_id: number;
-  package_id: number;
-  start_date: string;
-  end_date: string;
+  // Only for the report and request mocks, which group their sample data by package
+  package_id?: number;
 }
 
 export interface MembershipRecord {
@@ -13,10 +12,10 @@ export interface MembershipRecord {
 }
 
 export const travelGroups: TravelGroupRecord[] = [
-  { id: 1, name: "Habana Octubre A", guide_id: 1, package_id: 1, start_date: "2026-10-13", end_date: "2026-10-15" },
-  { id: 2, name: "Habana Septiembre B", guide_id: 3, package_id: 1, start_date: "2026-09-22", end_date: "2026-09-24" },
-  { id: 3, name: "Viñales Septiembre", guide_id: 2, package_id: 2, start_date: "2026-09-15", end_date: "2026-09-17" },
-  { id: 4, name: "Trinidad Agosto", guide_id: 2, package_id: 3, start_date: "2026-08-18", end_date: "2026-08-20" },
+  { id: 1, name: "Habana Octubre A", guide_id: 1, package_id: 1 },
+  { id: 2, name: "Habana Septiembre B", guide_id: 3, package_id: 1 },
+  { id: 3, name: "Viñales Septiembre", guide_id: 2, package_id: 2 },
+  { id: 4, name: "Trinidad Agosto", guide_id: 2, package_id: 3 },
 ];
 
 export const memberships: MembershipRecord[] = [

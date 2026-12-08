@@ -3,9 +3,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps.auth import get_current_user, require_admin
+from app.api.deps.auth import get_current_user, require_admin, require_role
 from app.db.session import get_db
-from app.models.user.user import User
+from app.models.user.user import User, UserRole
 from app.schemas.activity import ActivityRead
 from app.schemas.attraction import (
     AttractionAlternative,
@@ -19,6 +19,8 @@ from app.services import activity as activity_service
 from app.services import attraction as attraction_service
 
 router = APIRouter(prefix="/attractions", tags=["attractions"])
+
+require_guide_or_admin = require_role(UserRole.GUIDE, UserRole.ADMIN)
 
 
 def _get_attraction_or_404(db: Session, attraction_id: int):
@@ -88,26 +90,28 @@ def get_alternatives(
     return attraction_service.find_alternatives(db, attraction_id, activity, minutes, itinerary_id)
 
 
-@router.post(
-    "",
-    response_model=AttractionRead,
-    status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_admin)],
-)
-def create_attraction(data: AttractionCreate, db: Session = Depends(get_db)) -> AttractionRead:
-    """Create a new attraction."""
-    return attraction_service.create_attraction(db, data)
+@router.post("", response_model=AttractionSummary, status_code=status.HTTP_201_CREATED)
+def create_attraction(
+    data: AttractionCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_guide_or_admin),
+) -> AttractionSummary:
+    """Register a new attraction; guides register them (RF-01) and the admin may too."""
+    attraction = attraction_service.create_attraction(db, data)
+    return attraction_service.get_summary(db, attraction, user)
 
 
-@router.patch(
-    "/{attraction_id}", response_model=AttractionRead, dependencies=[Depends(require_admin)]
-)
+@router.patch("/{attraction_id}", response_model=AttractionSummary)
 def update_attraction(
-    attraction_id: int, data: AttractionUpdate, db: Session = Depends(get_db)
-) -> AttractionRead:
+    attraction_id: int,
+    data: AttractionUpdate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> AttractionSummary:
     """Update an existing attraction."""
     attraction = _get_attraction_or_404(db, attraction_id)
-    return attraction_service.update_attraction(db, attraction, data)
+    attraction = attraction_service.update_attraction(db, attraction, data)
+    return attraction_service.get_summary(db, attraction, admin)
 
 
 @router.delete(

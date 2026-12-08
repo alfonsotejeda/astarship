@@ -117,6 +117,40 @@ def test_update_travel_group_with_missing_guide_returns_404(client):
     assert response.status_code == 404
 
 
+def test_create_travel_group_returns_guide_name_and_tourist_count(client):
+    guide_id = _create_guide(client)
+
+    body = _create_travel_group(client, guide_id)
+
+    assert body == {
+        "id": body["id"],
+        "name": "Backpackers",
+        "guide_id": guide_id,
+        "guide_name": "Gil",
+        "tourist_count": 0,
+    }
+
+
+def test_list_travel_groups_counts_their_tourists(client):
+    created = _create_travel_group(client, _create_guide(client))
+    tourist_id = client.post(
+        "/api/users",
+        json={
+            "name": "Ada",
+            "role": "tourist",
+            "email": "ada@example.com",
+            "password": "x",
+            "age": 30,
+        },
+    ).json()["id"]
+    client.post(f"/api/travel-groups/{created['id']}/tourists/{tourist_id}")
+
+    (group,) = client.get("/api/travel-groups").json()
+
+    assert group["tourist_count"] == 1
+    assert client.get(f"/api/travel-groups/{created['id']}").json() == group
+
+
 def test_delete_guide_attending_travel_group_returns_409(client):
     guide_id = _create_guide(client)
     _create_travel_group(client, guide_id)

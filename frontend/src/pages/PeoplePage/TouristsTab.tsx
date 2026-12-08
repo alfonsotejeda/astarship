@@ -12,7 +12,7 @@ import { StatusPill } from "@/components/StatusPill/StatusPill";
 import type { Package } from "@/lib/api/packages";
 import { useGroupTourists } from "@/lib/api/people";
 import type { GroupTourist, TravelGroup } from "@/lib/api/people";
-import { formatDateRange, formatItineraryCode } from "@/lib/format";
+import { formatItineraryCode } from "@/lib/format";
 import { matchesTourist } from "@/lib/people";
 import { byName, touristsText } from "./shared";
 import type { QueryState } from "./shared";
@@ -70,7 +70,7 @@ export function TouristsTab({
             >
               <span className="people__group-name">{group.name}</span>
               <span className="people__muted">
-                {group.package_name} · {touristsText(group.tourist_count)}
+                {group.guide_name} · {touristsText(group.tourist_count)}
               </span>
             </button>
           );
@@ -182,7 +182,7 @@ function GroupTourists({ group, packages, selectedTouristId, onEditTourist }: Gr
 
       <DataTable
         title={group.name}
-        subtitle={`${group.package_name} · ${formatDateRange(group.start_date, group.end_date)} · Guía: ${group.guide_name}`}
+        subtitle={`Guía: ${group.guide_name} · ${touristsText(group.tourist_count)}`}
         columns={columns}
         rows={rows}
         defaultSort={{ key: "name", dir: "asc" }}

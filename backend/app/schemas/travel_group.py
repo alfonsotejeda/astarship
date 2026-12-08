@@ -25,3 +25,10 @@ class TravelGroupRead(ORMSchema):
     id: int
     name: str
     guide_id: int
+
+
+class TravelGroupSummary(TravelGroupRead):
+    """A travel group with its guide's name and how many tourists belong to it."""
+
+    guide_name: str
+    tourist_count: int

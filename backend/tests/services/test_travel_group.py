@@ -1,7 +1,8 @@
 """Tests for the travel group service."""
 
 from app.schemas.travel_group import TravelGroupCreate, TravelGroupUpdate
-from app.schemas.user import GuideCreate
+from app.schemas.user import GuideCreate, TouristCreate
+from app.services import membership as membership_service
 from app.services import travel_group as travel_group_service
 from app.services import user as user_service
 
@@ -75,3 +76,22 @@ def test_guide_attends_travel_groups(db_session):
     _create_travel_group(db_session, guide.id)
 
     assert travel_group_service.guide_attends_travel_groups(db_session, guide.id)
+
+
+def test_list_summaries_adds_guide_name_and_tourist_count(db_session):
+    guide = _create_guide(db_session)
+    with_tourist = _create_travel_group(db_session, guide.id, "With")
+    _create_travel_group(db_session, guide.id, "Empty")
+    tourist = user_service.create_user(
+        db_session,
+        TouristCreate(name="Ada", role="tourist", email="ada@example.com", password="x", age=30),
+    )
+    membership_service.create_membership(db_session, with_tourist.id, tourist.id)
+
+    summaries = travel_group_service.list_summaries(db_session)
+
+    assert [(s.name, s.guide_name, s.tourist_count) for s in summaries] == [
+        ("With", "Gil", 1),
+        ("Empty", "Gil", 0),
+    ]
+    assert travel_group_service.get_summary(db_session, with_tourist) == summaries[0]

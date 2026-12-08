@@ -121,9 +121,10 @@ function deleteAuthorization(params: Record<string, string>, userId: number) {
 
 function toTravelGroup(record: TravelGroupRecord): TravelGroup {
   return {
-    ...record,
+    id: record.id,
+    name: record.name,
+    guide_id: record.guide_id,
     guide_name: findUser(record.guide_id)?.name ?? "",
-    package_name: findPackage(record.package_id)?.name ?? "",
     tourist_count: memberships.filter(item => item.travel_group_id === record.id).length,
   };
 }
@@ -138,18 +139,11 @@ function createGroup(body: Partial<GroupForm>, userId: number) {
   requireAdmin(userId);
   if (!body.name?.trim()) throw new ApiError(422, "El grupo necesita un nombre.");
   if (findUser(Number(body.guide_id))?.role !== "guide") throw new ApiError(404, "Guide not found");
-  if (!findPackage(Number(body.package_id))) throw new ApiError(404, "Package not found");
-  if (!body.start_date || !body.end_date || body.end_date < body.start_date) {
-    throw new ApiError(422, "Las fechas del viaje no son válidas.");
-  }
 
   const record: TravelGroupRecord = {
     id: Math.max(0, ...travelGroups.map(group => group.id)) + 1,
     name: body.name.trim(),
     guide_id: Number(body.guide_id),
-    package_id: Number(body.package_id),
-    start_date: body.start_date,
-    end_date: body.end_date,
   };
   travelGroups.push(record);
   return toTravelGroup(record);
@@ -172,7 +166,7 @@ function groupTourists(groupId: string): GroupTourist[] {
           id: enrollment.package_id,
           name: findPackage(enrollment.package_id)?.name ?? "",
         })),
-        itinerary_id: enrolled.find(enrollment => enrollment.package_id === group.package_id)?.itinerary_id ?? null,
+        itinerary_id: enrolled.find(enrollment => enrollment.itinerary_id != null)?.itinerary_id ?? null,
       };
     });
 }

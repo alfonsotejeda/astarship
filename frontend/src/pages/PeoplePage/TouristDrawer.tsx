@@ -5,7 +5,7 @@ import { Drawer } from "@/components/Drawer/Drawer";
 import { Field } from "@/components/Field/Field";
 import type { Package } from "@/lib/api/packages";
 import type { GroupTourist, TouristForm, TravelGroup } from "@/lib/api/people";
-import { formatDateRange, formatItineraryCode } from "@/lib/format";
+import { formatItineraryCode } from "@/lib/format";
 import { emailError, passwordError } from "@/lib/people";
 import { byName } from "./shared";
 
@@ -126,7 +126,7 @@ export function TouristDrawer({ tourist, groupId, groups, packages, isSaving, on
         id="tourist-group"
         label="Grupo de viaje"
         required
-        hint={group ? `${group.package_name} · ${formatDateRange(group.start_date, group.end_date)}` : undefined}
+        hint={group ? `Guía: ${group.guide_name}` : undefined}
         options={groups.map(item => ({ value: String(item.id), label: item.name }))}
         value={travelGroupId}
         onChange={event => setTravelGroupId(event.target.value)}
