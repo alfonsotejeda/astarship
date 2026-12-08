@@ -27,6 +27,10 @@ jobs:
         working-directory: backend
         run: uv sync --group dev
 
+      - name: Run ruff
+        working-directory: backend
+        run: uv run ruff check app tests
+
       - name: Run pytest
         working-directory: backend
         run: uv run pytest --tb=short -q

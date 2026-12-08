@@ -47,7 +47,8 @@ def test_create_package_rejects_duplicate_name_destination(db_session, admin_id)
 
     with pytest.raises(ValueError, match="already exists"):
         package_service.create_package(
-            db_session, PackageCreate(name="Europa Capitales", destination="París", admin_id=admin_id)
+            db_session,
+            PackageCreate(name="Europa Capitales", destination="París", admin_id=admin_id),
         )
 
 

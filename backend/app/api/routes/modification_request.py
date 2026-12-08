@@ -25,7 +25,10 @@ router = APIRouter(tags=["modification requests"])
 
 
 def _ensure_assignment_exists(
-    db: Session, itinerary_id: int, tourist_id: int, assignment_date: date
+    db: Session,
+    itinerary_id: int,
+    tourist_id: int,
+    assignment_date: date,
 ) -> None:
     """Raise a 404 if the assignment doesn't exist."""
     if assignment_service.get_assignment(db, itinerary_id, tourist_id, assignment_date) is None:

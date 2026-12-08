@@ -156,7 +156,6 @@ def create_validation(
     itinerary_id: int, data: ItineraryValidationCreate, db: Session
 ) -> ItineraryValidation:
     """Validate an itinerary as a guide and update the itinerary."""
-
     itinerary = get_itinerary_or_raise(itinerary_id, db)
     guide = get_guide_or_raise(data.guide_id, db)
 

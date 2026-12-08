@@ -21,7 +21,11 @@ def list_validations(itinerary_id: int, db: Session = Depends(get_db)) -> list[I
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 @router.post("", response_model=ItineraryValidationRead, status_code=201)
-def create_validation(itinerary_id: int, data: ItineraryValidationCreate, db: Session = Depends(get_db)) -> ItineraryValidation:
+def create_validation(
+    itinerary_id: int,
+    data: ItineraryValidationCreate,
+    db: Session = Depends(get_db),
+) -> ItineraryValidation:
     """Validate an itinerary as a guide."""
     try:
         return service.create_validation(itinerary_id, data, db)

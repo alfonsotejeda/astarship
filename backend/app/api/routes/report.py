@@ -34,7 +34,7 @@ def _check_date_range(date_from: date | None, date_to: date | None) -> None:
     """Reject a date range that ends before it starts."""
     if date_from is not None and date_to is not None and date_from > date_to:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="date_from must not be after date_to",
         )
 
