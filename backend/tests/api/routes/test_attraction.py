@@ -236,7 +236,9 @@ def activity_refs(client, guide_id):
 
 
 def _create_attraction(client, name):
-    return client.post("/api/attractions", json={**PAYLOAD, "name": name}).json()
+    created = client.post("/api/attractions", json={**PAYLOAD, "name": name}).json()
+    created.pop("activity_count")
+    return created
 
 
 def _add_activity(client, as_user, activity_refs, attraction, name):
