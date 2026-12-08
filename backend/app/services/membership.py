@@ -1,9 +1,12 @@
 """Membership service."""
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
+from app.models.booking import Booking
 from app.models.membership import Membership
+from app.models.user.tourist import Tourist
+from app.schemas.tourist import GroupTouristRead
 
 
 def get_membership(db: Session, travel_group_id: int, tourist_id: int) -> Membership | None:
@@ -34,3 +37,40 @@ def list_tourist_ids(db: Session, travel_group_id: int) -> list[int]:
         .order_by(Membership.tourist_id)
     )
     return list(db.scalars(stmt))
+
+
+def list_group_tourists(db: Session, travel_group_id: int) -> list[GroupTouristRead]:
+    """Return the tourists of a travel group with their packages and assigned itinerary."""
+    stmt = (
+        select(Tourist)
+        .join(Membership, Membership.tourist_id == Tourist.id)
+        .where(Membership.travel_group_id == travel_group_id)
+        .options(
+            selectinload(Tourist.user),
+            selectinload(Tourist.bookings).selectinload(Booking.package),
+            selectinload(Tourist.assignments),
+        )
+        .order_by(Tourist.id)
+    )
+    result: list[GroupTouristRead] = []
+    for tourist in db.scalars(stmt):
+        user = tourist.user
+        packages = [
+            {"id": booking.package_id, "name": booking.package.name}
+            for booking in tourist.bookings
+        ]
+        itinerary_id: int | None = None
+        if tourist.assignments:
+            latest = max(tourist.assignments, key=lambda a: a.assignment_date)
+            itinerary_id = latest.itinerary_id
+        result.append(
+            GroupTouristRead(
+                id=user.id,
+                name=user.name,
+                email=user.email,
+                age=tourist.age,
+                packages=packages,
+                itinerary_id=itinerary_id,
+            )
+        )
+    return result

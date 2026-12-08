@@ -1,7 +1,7 @@
 """User service."""
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.security import hash_password
 from app.models.user.admin import Admin
@@ -13,8 +13,9 @@ from app.schemas.user import UserCreate, UserUpdate
 
 
 def list_users(db: Session) -> list[User]:
-    """Return all users."""
-    return list(db.scalars(select(User)))
+    """Return all users, with their subtype rows (guide / tourist) loaded."""
+    stmt = select(User).options(selectinload(User.guide), selectinload(User.tourist))
+    return list(db.scalars(stmt))
 
 
 def get_user(db: Session, user_id: int) -> User | None:
