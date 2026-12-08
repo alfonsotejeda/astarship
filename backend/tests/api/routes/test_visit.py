@@ -459,3 +459,301 @@ def test_assignment_progress_returns_404_when_the_assignment_is_missing(client, 
     )
 
     assert response.status_code == 404
+
+
+# authorization
+
+
+def test_create_visit_without_token_returns_401(anonymous_client, visit_scenario):
+    assert anonymous_client.post("/api/visits", json={
+        "itinerary_id": visit_scenario["itinerary_id"],
+        "tourist_id": visit_scenario["tourist_id"],
+        "assignment_date": _day(visit_scenario),
+        "activity_id": visit_scenario["activity_ids"][0],
+        "status": "done",
+        "rating": 5,
+    }).status_code == 401
+
+
+def test_create_visit_as_another_tourist_returns_403(client, as_user, visit_scenario):
+    with as_user(visit_scenario["stranger_id"]):
+        assert _create(client, visit_scenario, tourist="tourist_id").status_code == 403
+
+
+def test_create_visit_as_owner_returns_201(client, as_user, visit_scenario):
+    with as_user(visit_scenario["tourist_id"]):
+        assert _create(client, visit_scenario).status_code == 201
+
+
+def test_get_visit_without_token_returns_401(anonymous_client, visit_scenario):
+    assert anonymous_client.get(_url(visit_scenario)).status_code == 401
+
+
+def test_get_visit_as_another_tourist_returns_403(client, as_user, visit_scenario):
+    _create(client, visit_scenario)
+    with as_user(visit_scenario["other_tourist_id"]):
+        assert client.get(_url(visit_scenario)).status_code == 403
+
+
+def test_get_visit_as_owner_returns_200(client, as_user, visit_scenario):
+    _create(client, visit_scenario, comment="Great")
+    with as_user(visit_scenario["tourist_id"]):
+        response = client.get(_url(visit_scenario))
+
+    assert response.status_code == 200
+    assert response.json()["comment"] == "Great"
+
+
+def test_list_visits_by_assignment_without_token_returns_401(
+    anonymous_client, visit_scenario
+):
+    assert anonymous_client.get(f"/api/visits/{_assignment_url(visit_scenario)}").status_code == 401
+
+
+def test_list_visits_by_assignment_as_another_tourist_returns_403(
+    client, as_user, visit_scenario
+):
+    _create(client, visit_scenario)
+    with as_user(visit_scenario["other_tourist_id"]):
+        assert client.get(f"/api/visits/{_assignment_url(visit_scenario)}").status_code == 403
+
+
+def test_list_visits_by_assignment_as_owner_returns_200(
+    client, as_user, visit_scenario
+):
+    _create(client, visit_scenario, activity=0)
+    with as_user(visit_scenario["tourist_id"]):
+        response = client.get(f"/api/visits/{_assignment_url(visit_scenario)}")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+
+
+def test_list_visits_by_tourist_without_token_returns_401(
+    anonymous_client, visit_scenario
+):
+    assert anonymous_client.get(
+        f"/api/visits/by_tourist/{visit_scenario['tourist_id']}"
+    ).status_code == 401
+
+
+def test_list_visits_by_tourist_as_another_tourist_returns_403(
+    client, as_user, visit_scenario
+):
+    with as_user(visit_scenario["other_tourist_id"]):
+        assert client.get(
+            f"/api/visits/by_tourist/{visit_scenario['tourist_id']}"
+        ).status_code == 403
+
+
+def test_list_visits_by_tourist_as_owner_returns_200(
+    client, as_user, visit_scenario
+):
+    _create(client, visit_scenario, activity=0)
+    with as_user(visit_scenario["tourist_id"]):
+        response = client.get(
+            f"/api/visits/by_tourist/{visit_scenario['tourist_id']}"
+        )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+
+
+def test_update_visit_without_token_returns_401(anonymous_client, visit_scenario):
+    assert anonymous_client.patch(_url(visit_scenario), json={"comment": "x"}).status_code == 401
+
+
+def test_update_visit_as_another_tourist_returns_403(client, as_user, visit_scenario):
+    _create(client, visit_scenario)
+    with as_user(visit_scenario["other_tourist_id"]):
+        assert client.patch(_url(visit_scenario), json={"comment": "x"}).status_code == 403
+
+
+def test_update_visit_as_owner_returns_200(client, as_user, visit_scenario):
+    _create(client, visit_scenario)
+    with as_user(visit_scenario["tourist_id"]):
+        response = client.patch(_url(visit_scenario), json={"comment": "x"})
+
+    assert response.status_code == 200
+    assert response.json()["comment"] == "x"
+
+
+def test_delete_visit_without_token_returns_401(anonymous_client, visit_scenario):
+    assert anonymous_client.delete(_url(visit_scenario)).status_code == 401
+
+
+def test_delete_visit_as_another_tourist_returns_403(client, as_user, visit_scenario):
+    _create(client, visit_scenario)
+    with as_user(visit_scenario["other_tourist_id"]):
+        assert client.delete(_url(visit_scenario)).status_code == 403
+
+
+def test_delete_visit_as_owner_returns_204(client, as_user, visit_scenario):
+    _create(client, visit_scenario)
+    with as_user(visit_scenario["tourist_id"]):
+        assert client.delete(_url(visit_scenario)).status_code == 204
+
+
+def test_list_visits_by_activity_without_token_returns_401(
+    anonymous_client, visit_scenario
+):
+    activity_id = visit_scenario["activity_ids"][0]
+    assert anonymous_client.get(f"/api/visits/by_activity/{activity_id}").status_code == 401
+
+
+def test_list_visits_by_activity_as_tourist_returns_403(
+    client, as_user, visit_scenario
+):
+    _create(client, visit_scenario)
+    activity_id = visit_scenario["activity_ids"][0]
+    with as_user(visit_scenario["tourist_id"]):
+        assert client.get(f"/api/visits/by_activity/{activity_id}").status_code == 403
+
+
+def test_list_visits_by_activity_as_admin_returns_200(client, visit_scenario):
+    _create(client, visit_scenario)
+    activity_id = visit_scenario["activity_ids"][0]
+    response = client.get(f"/api/visits/by_activity/{activity_id}")
+    assert response.status_code == 200
+
+
+def test_list_visits_by_itinerary_without_token_returns_401(
+    anonymous_client, visit_scenario
+):
+    itinerary_id = visit_scenario["itinerary_id"]
+    assert anonymous_client.get(f"/api/visits/by_itinerary/{itinerary_id}").status_code == 401
+
+
+def test_list_visits_by_itinerary_as_tourist_returns_403(
+    client, as_user, visit_scenario
+):
+    _create(client, visit_scenario)
+    itinerary_id = visit_scenario["itinerary_id"]
+    with as_user(visit_scenario["tourist_id"]):
+        assert client.get(f"/api/visits/by_itinerary/{itinerary_id}").status_code == 403
+
+
+def test_list_visits_by_itinerary_as_admin_returns_200(client, visit_scenario):
+    _create(client, visit_scenario)
+    itinerary_id = visit_scenario["itinerary_id"]
+    response = client.get(f"/api/visits/by_itinerary/{itinerary_id}")
+    assert response.status_code == 200
+
+
+def test_list_visits_by_dates_without_token_returns_401(anonymous_client, visit_scenario):
+    assert anonymous_client.get("/api/visits/by_dates/2026-03-01/2026-03-31").status_code == 401
+
+
+def test_list_visits_by_dates_as_tourist_returns_403(client, as_user, visit_scenario):
+    _create(client, visit_scenario)
+    with as_user(visit_scenario["tourist_id"]):
+        assert client.get("/api/visits/by_dates/2026-03-01/2026-03-31").status_code == 403
+
+
+def test_list_visits_by_dates_as_admin_returns_200(client, visit_scenario):
+    _create(client, visit_scenario)
+    response = client.get("/api/visits/by_dates/2026-03-01/2026-03-31")
+    assert response.status_code == 200
+
+
+def test_activity_satisfaction_without_token_returns_401(
+    anonymous_client, visit_scenario
+):
+    assert anonymous_client.get(
+        f"/api/visits/activity_satisfaction/{visit_scenario['activity_ids'][0]}"
+    ).status_code == 401
+
+
+def test_activity_satisfaction_as_tourist_returns_403(
+    client, as_user, visit_scenario
+):
+    _create(client, visit_scenario)
+    with as_user(visit_scenario["tourist_id"]):
+        assert client.get(
+            f"/api/visits/activity_satisfaction/{visit_scenario['activity_ids'][0]}"
+        ).status_code == 403
+
+
+def test_activity_satisfaction_as_admin_returns_200(client, visit_scenario):
+    _create(client, visit_scenario)
+    response = client.get(
+        f"/api/visits/activity_satisfaction/{visit_scenario['activity_ids'][0]}"
+    )
+    assert response.status_code == 200
+
+
+def test_activity_visit_stats_without_token_returns_401(anonymous_client, visit_scenario):
+    assert anonymous_client.get("/api/visits/activity_visit_stats").status_code == 401
+
+
+def test_activity_visit_stats_as_tourist_returns_403(client, as_user, visit_scenario):
+    _create(client, visit_scenario)
+    with as_user(visit_scenario["tourist_id"]):
+        assert client.get("/api/visits/activity_visit_stats").status_code == 403
+
+
+def test_activity_visit_stats_as_admin_returns_200(client, visit_scenario):
+    _create(client, visit_scenario)
+    assert client.get("/api/visits/activity_visit_stats").status_code == 200
+
+
+def test_assignment_rating_without_token_returns_401(
+    anonymous_client, visit_scenario
+):
+    assert anonymous_client.get(
+        f"/api/visits/assignment_rating/{_assignment_url(visit_scenario)}"
+    ).status_code == 401
+
+
+def test_assignment_rating_as_another_tourist_returns_403(
+    client, as_user, visit_scenario
+):
+    with as_user(visit_scenario["other_tourist_id"]):
+        assert client.get(
+            f"/api/visits/assignment_rating/{_assignment_url(visit_scenario)}"
+        ).status_code == 403
+
+
+def test_assignment_rating_as_owner_returns_200(
+    client, as_user, visit_scenario
+):
+    _create(client, visit_scenario, activity=0, rating=5)
+    _create(client, visit_scenario, activity=1, rating=4)
+    with as_user(visit_scenario["tourist_id"]):
+        response = client.get(
+            f"/api/visits/assignment_rating/{_assignment_url(visit_scenario)}"
+        )
+
+    assert response.status_code == 200
+    assert response.json() == 4.5
+
+
+def test_assignment_progress_without_token_returns_401(
+    anonymous_client, visit_scenario
+):
+    assert anonymous_client.get(
+        f"/api/visits/assignment_progress/{_assignment_url(visit_scenario)}"
+    ).status_code == 401
+
+
+def test_assignment_progress_as_another_tourist_returns_403(
+    client, as_user, visit_scenario
+):
+    _create(client, visit_scenario)
+    with as_user(visit_scenario["other_tourist_id"]):
+        assert client.get(
+            f"/api/visits/assignment_progress/{_assignment_url(visit_scenario)}"
+        ).status_code == 403
+
+
+def test_assignment_progress_as_owner_returns_200(
+    client, as_user, visit_scenario
+):
+    _create(client, visit_scenario, activity=0)
+    with as_user(visit_scenario["tourist_id"]):
+        response = client.get(
+            f"/api/visits/assignment_progress/{_assignment_url(visit_scenario)}"
+        )
+
+    assert response.status_code == 200
+    assert response.json()["done"] == 1
