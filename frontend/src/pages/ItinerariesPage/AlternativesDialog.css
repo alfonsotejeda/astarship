@@ -1,0 +1,168 @@
+/* Alternatives to an activity that can't take place (RF-33) */
+.alternatives__intro {
+  margin: 0 0 var(--space-4);
+  font: var(--type-body);
+}
+
+.alternatives__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.alternatives__form .field {
+  max-width: 220px;
+}
+
+.alternatives__form + .alert {
+  margin-bottom: var(--space-4);
+}
+
+/* Which proposal it is: "La más rápida", "La más barata" */
+.alternatives__label {
+  display: block;
+  margin-bottom: var(--space-2);
+  font: var(--type-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--route);
+}
+
+/* Whether it fits in the time the group has */
+.alternatives__verdict {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font: var(--type-body-strong);
+}
+
+.alternatives__verdict--fits {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.alternatives__verdict--late {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.alternatives__others-title {
+  margin: var(--space-5) 0 var(--space-2);
+  font: var(--type-body-strong);
+}
+
+.alternatives__others {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.alternatives__other {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.alternatives__item {
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.alternatives__item + .alternatives__item {
+  margin-top: var(--space-4);
+}
+
+.alternatives__item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.alternatives__name {
+  margin: 0;
+  font: var(--type-heading);
+}
+
+/* The alternative is at the very attraction the group is standing at */
+.alternatives__here {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--ok);
+  border-radius: var(--radius-sm);
+  font: var(--type-small);
+  background: var(--surface);
+}
+
+.alternatives__route {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--route);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.alternatives__route-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.alternatives__route-title {
+  font: var(--type-body-strong);
+}
+
+.alternatives__route-total {
+  font: var(--type-data);
+  letter-spacing: var(--tracking-figure);
+}
+
+.alternatives__route-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-2);
+}
+
+/* How the time was worked out from the itinerary, under the whole form */
+.alternatives__reason {
+  flex-basis: 100%;
+  margin: 0;
+  font: var(--type-small);
+  color: var(--ink-muted);
+}
+
+.alternatives__legs {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.alternatives__leg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font: var(--type-small);
+}
+
+.alternatives__muted {
+  font: var(--type-small);
+  color: var(--ink-muted);
+}

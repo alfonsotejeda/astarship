@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Alert } from "@/components/Alert/Alert";
 import type { Tone } from "@/components/Alert/tones";
@@ -20,11 +20,18 @@ import { useAttractions } from "@/lib/api/attractions";
 import { useActivityTypes } from "@/lib/api/catalogs";
 import { ApiError } from "@/lib/api/client";
 import { useItineraries, useItinerary, useReviewItinerary } from "@/lib/api/itineraries";
-import type { ItineraryDetail as Detail, PackageHistoryItem, ReviewDecision } from "@/lib/api/itineraries";
+import type { ItineraryDay, ItineraryDetail as Detail, PackageHistoryItem, ReviewDecision } from "@/lib/api/itineraries";
+import type { Detour } from "@/lib/attraction";
 import { formatDate, formatItineraryCode } from "@/lib/format";
-import { dayLabel, exportItinerary, itineraryStatus, proportionText, reviewQueue, toCriteria } from "@/lib/itinerary";
+import { availableTime, dayLabel, exportItinerary, itineraryStatus, proportionText, reviewQueue, toCriteria } from "@/lib/itinerary";
+import { AlternativesDialog } from "./AlternativesDialog";
 
 type ToastMessage = { tone: Tone; text: string };
+
+// The stop that can't take place: its day and its position in it
+type UnavailableStop = { day: ItineraryDay; index: number };
+
+const MAP_ID = "itinerary-map";
 
 const DECISION: Record<PanelDecision, ReviewDecision> = { aprobar: "approve", rechazar: "reject", rehacer: "redo" };
 
@@ -43,6 +50,13 @@ export function ItineraryDetail({ id }: { id: number }) {
   const attractions = useAttractions();
   const review = useReviewItinerary(id);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [unavailable, setUnavailable] = useState<UnavailableStop | null>(null);
+  const [detour, setDetour] = useState<Detour | null>(null);
+
+  // The map sits below the stops: bring it into view, or the guide may not see the route appear
+  useEffect(() => {
+    if (detour) document.getElementById(MAP_ID)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [detour]);
 
   const code = formatItineraryCode(id);
   const breadcrumbs = [{ label: "Itinerarios", to: "/itineraries" }, { label: code }];
@@ -116,12 +130,12 @@ export function ItineraryDetail({ id }: { id: number }) {
     <>
       <PageHeader
         title={`${code} · ${data.package_name}`}
-        subtitle={`Generado por ${data.guide_name} · ${formatDate(data.generated_at)} · ${data.days.length} días · ${data.activity_count} actividades`}
+        subtitle={`Generado por ${data.guide_name} · ${formatDate(data.creation_date)} · ${data.days.length} días · ${data.activity_count} actividades`}
         breadcrumbs={breadcrumbs}
         status={
           <>
             <StatusPill status={itineraryStatus(data)} />
-            {data.replaces_id !== null && <Badge>Sustituye a {formatItineraryCode(data.replaces_id)}</Badge>}
+            {data.replaces_id != null && <Badge>Sustituye a {formatItineraryCode(data.replaces_id)}</Badge>}
           </>
         }
         actions={
@@ -146,17 +160,29 @@ export function ItineraryDetail({ id }: { id: number }) {
       <div className="itineraries__columns">
         <div className="itineraries__main">
           <ParamsPanel itinerary={data} />
-          <RoutePanel key={data.id} days={data.days} />
+          <RoutePanel key={data.id} days={data.days} onUnavailable={(day, index) => setUnavailable({ day, index })} />
           {attractions.data && (
-            <RouteMapPanel key={`map-${data.id}`} days={data.days} attractions={attractions.data} dayLabel={dayLabel} />
+            <RouteMapPanel
+              key={`map-${data.id}`}
+              id={MAP_ID}
+              days={data.days}
+              attractions={attractions.data}
+              dayLabel={dayLabel}
+              detour={detour}
+              onClearDetour={() => setDetour(null)}
+            />
           )}
           <EffortChart days={data.days} />
         </div>
 
         <div className="itineraries__side">
-          <Panel>
-            <CriteriaCheck items={toCriteria(data.criteria)} />
-          </Panel>
+          {/* Criteria and history are still to come from the API (#337, phase 2): no panel
+              is better than an empty one that reads as "none failed" or "the first one" */}
+          {data.criteria && (
+            <Panel>
+              <CriteriaCheck items={toCriteria(data.criteria)} />
+            </Panel>
+          )}
 
           {data.review && (
             <ReviewPanel key={data.id} id={`review-${data.id}`} onSubmit={handleReview}>
@@ -166,12 +192,50 @@ export function ItineraryDetail({ id }: { id: number }) {
             </ReviewPanel>
           )}
 
-          <HistoryPanel history={data.history} />
+          {data.history && <HistoryPanel history={data.history} />}
         </div>
       </div>
 
+      {unavailable && (
+        <UnavailableDialog
+          itineraryId={data.id}
+          {...unavailable}
+          onShowRoute={shown => {
+            setUnavailable(null);
+            setDetour(shown);
+          }}
+          onClose={() => setUnavailable(null)}
+        />
+      )}
+
       {toastElement}
     </>
+  );
+}
+
+// RF-33 from the itinerary: the group is where the stop takes place, with the time until its next one
+type UnavailableDialogProps = UnavailableStop & {
+  itineraryId: number;
+  onShowRoute: (detour: Detour) => void;
+  onClose: () => void;
+};
+
+function UnavailableDialog({ itineraryId, day, index, onShowRoute, onClose }: UnavailableDialogProps) {
+  const stop = day.stops[index];
+  const time = availableTime(day, index);
+
+  return (
+    <AlternativesDialog
+      attractionId={stop.attraction_id}
+      attractionName={stop.attraction_name}
+      activity={{ id: stop.activity_id, name: stop.activity_name }}
+      startTime={stop.start_time}
+      initialMinutes={time.minutes}
+      minutesReason={time.reason}
+      itineraryId={itineraryId}
+      onShowRoute={(route, label) => onShowRoute({ day: day.day, fromId: stop.attraction_id, route, label })}
+      onClose={onClose}
+    />
   );
 }
 
@@ -180,8 +244,11 @@ function ParamsPanel({ itinerary }: { itinerary: Detail }) {
     { key: "Proporción", value: proportionText(itinerary.proportion_types) },
     { key: "Total", value: `${itinerary.activity_count} actividades` },
     { key: "Días", value: String(itinerary.days.length) },
-    { key: "Esfuerzo alto", value: itinerary.avoid_late_high_effort ? "Evitar tras 17:00" : "Sin límite" },
   ];
+  // Not stored yet: better left out than shown as "Sin límite" without knowing
+  if (itinerary.avoid_late_high_effort !== undefined) {
+    params.push({ key: "Esfuerzo alto", value: itinerary.avoid_late_high_effort ? "Evitar tras 17:00" : "Sin límite" });
+  }
 
   return (
     <Panel title="Parámetros usados" subtitle={`Los fijó ${itinerary.guide_name} al generar.`}>

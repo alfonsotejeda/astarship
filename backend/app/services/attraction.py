@@ -71,9 +71,17 @@ def connections_of(db: Session, attraction_id: int) -> list[AttractionConnection
 
 
 def find_alternatives(
-    db: Session, attraction_id: int, activity: Activity, minutes: int
+    db: Session,
+    attraction_id: int,
+    activity: Activity,
+    minutes: int | None = None,
+    itinerary_id: int | None = None,
 ) -> list[AttractionAlternative]:
-    """Return the alternatives to an activity from an attraction, the soonest reached first."""
+    """Return the alternatives to an activity from an attraction, the soonest finished first.
+
+    Without minutes, every reachable one is returned. With an itinerary, the activities
+    already in it are not proposed.
+    """
     network = network_store.get_network(db)
     return [
         AttractionAlternative(
@@ -81,7 +89,9 @@ def find_alternatives(
             quickest=_route(network, alternative.quickest),
             cheapest=alternative.cheapest and _route(network, alternative.cheapest),
         )
-        for alternative in AlternativesService().find(db, attraction_id, activity, minutes)
+        for alternative in AlternativesService().find(
+            db, attraction_id, activity, minutes, itinerary_id
+        )
     ]
 
 

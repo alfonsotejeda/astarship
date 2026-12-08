@@ -42,6 +42,17 @@
   fill: none;
 }
 
+/* The way to an alternative: solid and in another colour, so it stands out from the day's dashed route */
+.attraction-map__detour {
+  stroke: var(--destination);
+  stroke-width: 4;
+  fill: none;
+}
+
+.attraction-map__marker--detour {
+  fill: var(--destination);
+}
+
 /* Leaflet's controls and tooltips come in fixed white; these follow the theme */
 .attraction-map .leaflet-container {
   background: var(--surface-sunken);

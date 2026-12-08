@@ -1,10 +1,10 @@
 import { ApiError } from "@/lib/api/client";
 import type {
   EffortCounts,
+  GeneratedItinerary,
   GenerateItineraryRequest,
   ItineraryCriterion,
   ItineraryDay,
-  ItineraryDetail,
   ItinerarySummary,
   ReviewAction,
   ReviewRequest,
@@ -72,8 +72,9 @@ export function toDays(record: ItineraryRecord): ItineraryDay[] {
         order: order + 1,
         start_time: `${startTime}:00`,
         activity_name: item.name,
-        attraction_id: item.attraction_id,
-        attraction_name: item.attraction_name,
+        // Every mock activity has an attraction, as every activity in the database does
+        attraction_id: item.attraction_id ?? 0,
+        attraction_name: item.attraction_name ?? "",
         activity_type_code: item.activity_type_code,
         effort_level: item.effort_level,
         duration_minutes: item.duration,
@@ -155,7 +156,8 @@ function toSummary(record: ItineraryRecord, userId: number): ItinerarySummary {
   };
 }
 
-function toDetail(record: ItineraryRecord, userId: number): ItineraryDetail {
+// The mock returns everything the generator shows, so it also serves as its result
+function toDetail(record: ItineraryRecord, userId: number): GeneratedItinerary {
   const pkg = packageOf(record);
   const history = itineraries
     .filter(item => item.package_id === record.package_id && item.id !== record.id && isVisible(item, userId))
@@ -166,6 +168,7 @@ function toDetail(record: ItineraryRecord, userId: number): ItineraryDetail {
     id: record.id,
     status: record.status,
     assigned: record.assigned,
+    creation_date: record.generated_at.slice(0, 10),
     generated_at: record.generated_at,
     submitted_date: record.submitted_date,
     activity_count: activityCount(record),

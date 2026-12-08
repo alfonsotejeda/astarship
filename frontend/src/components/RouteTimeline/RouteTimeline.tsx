@@ -33,6 +33,8 @@ type RouteTimelineProps = {
   currentIndex?: number;
   onVisit?: (stop: RouteStop, status: VisitResult) => void;
   onRate?: (stop: RouteStop, rating: number) => void;
+  // RF-33: each stop offers to look for an alternative when it can't take place
+  onUnavailable?: (index: number) => void;
   label?: string;
   className?: string;
 };
@@ -75,6 +77,7 @@ export function RouteTimeline({
   currentIndex,
   onVisit,
   onRate,
+  onUnavailable,
   label = "Orden de recorrido",
   className,
 }: RouteTimelineProps) {
@@ -142,6 +145,20 @@ export function RouteTimeline({
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => onVisit(stop, "abandonada")}>
                       No la hice
+                    </Button>
+                  </div>
+                )}
+
+                {onUnavailable && (
+                  <div className="route-timeline__visit">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon="alert"
+                      aria-label={`${stop.name} no se puede hacer: buscar alternativas`}
+                      onClick={() => onUnavailable(index)}
+                    >
+                      No se puede hacer
                     </Button>
                   </div>
                 )}

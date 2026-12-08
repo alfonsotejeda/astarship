@@ -1,7 +1,8 @@
 import type { MapPoint } from "@/components/AttractionMap/AttractionMap";
-import type { Attraction, AttractionForm } from "@/lib/api/attractions";
+import type { Attraction, AttractionAlternative, AttractionForm, AttractionRoute } from "@/lib/api/attractions";
 import type { ItineraryStop } from "@/lib/api/itineraries";
 import type { TravelMode } from "@/lib/api/trips";
+import { formatDecimal } from "@/lib/format";
 
 // The form keeps what the user types; it becomes numbers when saved
 export type AttractionDraft = { name: string; address: string; latitude: string; longitude: string };
@@ -74,6 +75,76 @@ export function stopPoints(stops: ItineraryStop[], attractions: Attraction[], cu
       },
     ];
   });
+}
+
+// The way to an alternative (RF-33), drawn over the day's route
+export type Detour = {
+  // The day of the stop that can't take place, 1-based
+  day: number;
+  // Where the group is: the route starts here
+  fromId: number;
+  route: AttractionRoute;
+  // What the map says it is showing
+  label: string;
+};
+
+// Where the group is, then each attraction a leg arrives at; the last one is the alternative
+export function routePoints(fromId: number, route: AttractionRoute, attractions: Attraction[]): MapPoint[] {
+  const ids = [fromId, ...route.legs.map(leg => leg.attraction_id)];
+  return ids.flatMap((id, index) => {
+    const attraction = attractions.find(item => item.id === id);
+    if (!attraction) return [];
+    return [
+      {
+        id: `route-${id}`,
+        lat: attraction.latitude,
+        lng: attraction.longitude,
+        label: index === 0 ? `Sale de ${attraction.name}` : attraction.name,
+        to: `/attractions/${attraction.id}`,
+        highlighted: index === ids.length - 1,
+      },
+    ];
+  });
+}
+
+// The way to it that costs least; the API leaves it out only when it was given a time limit
+export function cheapestRoute(alternative: AttractionAlternative) {
+  return alternative.cheapest ?? alternative.quickest;
+}
+
+// Travelling that way and then doing the activity: what decides whether it fits in the time
+export function finishMinutes(alternative: AttractionAlternative, route = alternative.quickest) {
+  return route.minutes + alternative.activity.duration;
+}
+
+export type AlternativeChoice = {
+  // The one the group finishes soonest, fitting in the time or not
+  quickest: AttractionAlternative | null;
+  // The cheapest way to an alternative; it may be the quickest one reached another way. null
+  // when the quickest way is already the cheapest, so there is nothing else to show
+  cheapest: AttractionAlternative | null;
+  // The rest that fit in the minutes, soonest finished first
+  others: AttractionAlternative[];
+};
+
+// What the guide sees when a stop can't take place. The API sends every reachable alternative
+// soonest finished first, so the first is the quickest: if it doesn't fit, none does
+export function chooseAlternatives(alternatives: AttractionAlternative[], minutes: number): AlternativeChoice {
+  const quickest = alternatives[0] ?? null;
+  // On a tie, the first: of two free ones, the one finished sooner
+  const cheapest = alternatives.reduce<AttractionAlternative | null>(
+    (best, item) => (best === null || cheapestRoute(item).cost < cheapestRoute(best).cost ? item : best),
+    null,
+  );
+  const sameAsQuickest =
+    cheapest !== null && cheapest === quickest && cheapestRoute(cheapest).cost === quickest.quickest.cost;
+  const others = alternatives.filter(item => item !== quickest && item !== cheapest && finishMinutes(item) <= minutes);
+  return { quickest, cheapest: sameAsQuickest ? null : cheapest, others };
+}
+
+// A free leg is the normal case when walking, so it is worth naming instead of showing "0 USD"
+export function costText(cost: number) {
+  return cost === 0 ? "gratis" : `${formatDecimal(cost, 2)} USD`;
 }
 
 export function attractionsText(count: number) {

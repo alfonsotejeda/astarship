@@ -310,6 +310,41 @@ def test_list_itineraries_includes_created_itinerary(client, create_itinerary):
     assert any(i["activity_count"] == 2 for i in response.json())
 
 
+def test_get_itinerary_returns_the_generated_stops_by_day(client, generate):
+    created = generate().json()
+
+    response = client.get(f"/api/itineraries/{created['id']}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == created["id"]
+    returned = [
+        (day["day"], stop["order"], stop["activity_id"], stop["start_time"])
+        for day in body["days"]
+        for stop in day["stops"]
+    ]
+    planned = sorted(
+        (c["day"], c["order"], c["activity_id"], c["start_time"]) for c in created["compositions"]
+    )
+    assert returned == planned
+
+
+def test_get_itinerary_returns_its_header_as_seen_by_who_asks(client, as_user, generate, guide_id):
+    itinerary_id = generate().json()["id"]
+
+    with as_user(guide_id):
+        mine = client.get(f"/api/itineraries/{itinerary_id}").json()
+    theirs = client.get(f"/api/itineraries/{itinerary_id}").json()  # as the admin
+
+    assert (mine["is_mine"], theirs["is_mine"]) == (True, False)
+    assert (mine["package_name"], mine["guide_name"]) == ("Andes", "Gil")
+    assert mine["assigned"] is False
+    assert mine["proportion_types"] == [
+        {"activity_type_code": "show", "value": 50},
+        {"activity_type_code": "walk", "value": 50},
+    ]
+
+
 def test_get_itinerary_returns_404_when_missing(client):
     response = client.get("/api/itineraries/999")
 

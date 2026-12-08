@@ -11,6 +11,7 @@ from app.models.activity import Activity
 from app.models.status import ItineraryStatus, ReviewStatus
 from app.models.user.user import User, UserRole
 from app.schemas.itinerary import (
+    ItineraryDetail,
     ItineraryGenerate,
     ItineraryGeneratedRead,
     ItineraryPlan,
@@ -110,10 +111,15 @@ def submit_itinerary(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
-@router.get("/{itinerary_id}", response_model=ItineraryRead)
-def get_itinerary(itinerary_id: int, db: Session = Depends(get_db)) -> ItineraryRead:
-    """Get a single itinerary by id."""
-    return _get_itinerary_or_404(db, itinerary_id)
+@router.get("/{itinerary_id}", response_model=ItineraryDetail)
+def get_itinerary(
+    itinerary_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ItineraryDetail:
+    """Get an itinerary with what its detail screen shows; `is_mine` depends on who asks."""
+    itinerary = _get_itinerary_or_404(db, itinerary_id)
+    return itinerary_service.get_detail(db, itinerary, user.id)
 
 
 @router.post("/generate", response_model=ItineraryPlan)

@@ -22,24 +22,25 @@ export interface EffortCounts {
   high: number;
 }
 
+// The API returns the first group of fields; the optional ones are still to come (#337, phase 2)
 export interface ItinerarySummary {
   id: number;
   status: ItineraryStatus;
-  assigned: boolean;
   creation_date: string;
   submitted_date: string | null;
   package_id: number;
-  package_name: string;
   guide_id: number;
-  guide_name: string;
-  is_mine: boolean;
-  review: ReviewAction | null;
-  days: number;
   activity_count: number;
-  effort: EffortCounts;
-  proportion_types: ProportionType[];
-  criteria_met: number;
-  criteria_total: number;
+  assigned?: boolean;
+  package_name?: string;
+  guide_name?: string;
+  is_mine?: boolean;
+  review?: ReviewAction | null;
+  days?: number;
+  effort?: EffortCounts;
+  proportion_types?: ProportionType[];
+  criteria_met?: number;
+  criteria_total?: number;
 }
 
 export interface ItineraryStop {
@@ -47,16 +48,19 @@ export interface ItineraryStop {
   order: number;
   start_time: string;
   activity_name: string;
-  attraction_id: number | null;
-  attraction_name: string | null;
+  // Every activity takes place at an attraction
+  attraction_id: number;
+  attraction_name: string;
   activity_type_code: string | null;
   effort_level: number;
   duration_minutes: number;
 }
 
+// An itinerary is a plan: its days have a number and no date. The catalog's sample route
+// does give them one
 export interface ItineraryDay {
   day: number;
-  date: string;
+  date?: string;
   stops: ItineraryStop[];
 }
 
@@ -83,11 +87,12 @@ export interface PackageHistoryItem {
   observations: string | null;
 }
 
+// What GET /itineraries/{id} returns; the optional fields are still to come (#337, phase 2)
 export interface ItineraryDetail {
   id: number;
   status: ItineraryStatus;
   assigned: boolean;
-  generated_at: string;
+  creation_date: string;
   submitted_date: string | null;
   activity_count: number;
   package_id: number;
@@ -96,14 +101,21 @@ export interface ItineraryDetail {
   guide_id: number;
   guide_name: string;
   is_mine: boolean;
-  review: ReviewAction | null;
-  replaces_id: number | null;
   proportion_types: ProportionType[];
-  avoid_late_high_effort: boolean;
   days: ItineraryDay[];
+  review?: ReviewAction | null;
+  replaces_id?: number | null;
+  avoid_late_high_effort?: boolean;
+  criteria?: ItineraryCriterion[];
+  discarded?: DiscardedActivity[];
+  history?: PackageHistoryItem[];
+}
+
+// The generator's result, with what only the generation knows
+export interface GeneratedItinerary extends ItineraryDetail {
+  generated_at: string;
   criteria: ItineraryCriterion[];
   discarded: DiscardedActivity[];
-  history: PackageHistoryItem[];
 }
 
 export interface ItineraryReview {
@@ -145,7 +157,7 @@ export function getMyReviews(days: number) {
 
 // Generates the itinerary and stores it as pending (#50, #51)
 export function generateItinerary(body: GenerateItineraryRequest) {
-  return request<ItineraryDetail>("/itineraries/generate", "POST", body);
+  return request<GeneratedItinerary>("/itineraries/generate", "POST", body);
 }
 
 export function submitItinerary(id: number) {

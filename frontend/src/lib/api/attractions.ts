@@ -23,6 +23,23 @@ export interface AttractionConnection {
   mode: TravelMode;
 }
 
+// A route over the network with its totals (RF-33); the legs add up to them exactly
+export interface AttractionRoute {
+  minutes: number;
+  cost: number;
+  meters: number;
+  // Each leg arrives at the next attraction of the route
+  legs: AttractionConnection[];
+}
+
+// An activity that can replace one that can't take place, and how to get there (RF-33)
+export interface AttractionAlternative {
+  activity: Activity;
+  quickest: AttractionRoute;
+  // null when, going the cheapest way, the group runs out of time
+  cheapest: AttractionRoute | null;
+}
+
 export interface AttractionDetail extends Attraction {
   activities: Activity[];
   connections: AttractionConnection[];
@@ -41,6 +58,16 @@ export function getAttractions() {
 
 export function getAttraction(id: number) {
   return request<AttractionDetail>(`/attractions/${id}`);
+}
+
+// RF-33: the group is at the attraction and has `minutes` to travel to an alternative and do it.
+// With the itinerary it follows, the activities already planned are not proposed. An empty list
+// means there is none, which is not an error.
+// With no time limit: every alternative the group can reach, soonest finished first
+export function getAlternatives(attractionId: number, activityId: number, itineraryId?: number) {
+  const query = new URLSearchParams({ activity_id: String(activityId) });
+  if (itineraryId !== undefined) query.set("itinerary_id", String(itineraryId));
+  return request<AttractionAlternative[]>(`/attractions/${attractionId}/alternatives?${query}`);
 }
 
 // RF-01: guides register them
@@ -64,6 +91,15 @@ export function useAttractions() {
 
 export function useAttraction(id: number) {
   return useQuery({ queryKey: ["attractions", id], queryFn: () => getAttraction(id) });
+}
+
+// Only asks once the guide has typed a window the API accepts (minutes >= 1)
+// One request per stop: the time the group has is applied on screen, so changing it asks nothing
+export function useAlternatives(attractionId: number, activityId: number, itineraryId?: number) {
+  return useQuery({
+    queryKey: ["attractions", attractionId, "alternatives", activityId, itineraryId],
+    queryFn: () => getAlternatives(attractionId, activityId, itineraryId),
+  });
 }
 
 export function useSaveAttraction() {

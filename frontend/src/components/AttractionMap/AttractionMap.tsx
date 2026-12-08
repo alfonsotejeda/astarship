@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import type { LatLngTuple } from "leaflet";
-import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
+import { CircleMarker, MapContainer, Pane, Polyline, TileLayer, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import "./AttractionMap.css";
 
@@ -22,6 +22,8 @@ type AttractionMapProps = {
   points: MapPoint[];
   // Joins the points in their order, as the stops of a day
   route?: boolean;
+  // A second route drawn on top in another colour, as the way to an alternative
+  detour?: MapPoint[];
   // The location being picked; clicking the map moves it
   picked?: LatLng | null;
   onPick?: (position: LatLng) => void;
@@ -57,10 +59,19 @@ function PickHandler({ onPick }: { onPick: (position: LatLng) => void }) {
 }
 
 // OpenStreetMap tiles drawn with Leaflet (revision-frontend.md §2)
-export function AttractionMap({ points, route = false, picked, onPick, label, height = 320, className }: AttractionMapProps) {
+export function AttractionMap({
+  points,
+  route = false,
+  detour = [],
+  picked,
+  onPick,
+  label,
+  height = 320,
+  className,
+}: AttractionMapProps) {
   const navigate = useNavigate();
   const classes = ["attraction-map", onPick && "attraction-map--picking", className].filter(Boolean).join(" ");
-  const framed = picked ? [...points, picked] : points;
+  const framed = [...points, ...detour, ...(picked ? [picked] : [])];
 
   return (
     <div className={classes} role="region" aria-label={label} style={{ height }}>
@@ -74,6 +85,36 @@ export function AttractionMap({ points, route = false, picked, onPick, label, he
         />
         <FitBounds positionsKey={toKey(framed)} />
         {onPick && <PickHandler onPick={onPick} />}
+
+        {/* Its own pane, under the one the day's route is drawn in (400): where the detour shares
+            a stretch or an attraction with the day, the day's line and stops stay on top. The
+            order in the JSX is not enough: Leaflet stacks layers as they are added, and the
+            detour always arrives later */}
+        <Pane name="detour" style={{ zIndex: 350 }}>
+          {detour.length > 1 && (
+            <Polyline
+              positions={detour.map(point => [point.lat, point.lng] as LatLngTuple)}
+              pathOptions={{ className: "attraction-map__detour" }}
+            />
+          )}
+
+          {detour.map(point => {
+            const to = point.to;
+            return (
+              <CircleMarker
+                key={point.id}
+                center={[point.lat, point.lng]}
+                radius={point.highlighted ? 10 : 6}
+                pathOptions={{ className: "attraction-map__marker attraction-map__marker--detour" }}
+                eventHandlers={to ? { click: () => navigate(to) } : undefined}
+              >
+                <Tooltip direction="top" offset={[0, -8]}>
+                  {point.label}
+                </Tooltip>
+              </CircleMarker>
+            );
+          })}
+        </Pane>
 
         {route && points.length > 1 && (
           <Polyline

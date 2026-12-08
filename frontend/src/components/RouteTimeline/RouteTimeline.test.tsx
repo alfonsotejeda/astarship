@@ -74,6 +74,20 @@ describe("RouteTimeline", () => {
     expect(onRate).toHaveBeenCalledWith(stops[1], 5);
   });
 
+  it("ofrece buscar alternativas a cada parada solo si se pide", async () => {
+    const user = userEvent.setup();
+    const onUnavailable = vi.fn();
+
+    const { rerender } = render(<RouteTimeline stops={stops} />);
+    expect(screen.queryByRole("button", { name: /no se puede hacer/ })).not.toBeInTheDocument();
+
+    rerender(<RouteTimeline stops={stops} onUnavailable={onUnavailable} />);
+    expect(screen.getAllByRole("button", { name: /no se puede hacer/ })).toHaveLength(3);
+
+    await user.click(screen.getByRole("button", { name: "Parque no se puede hacer: buscar alternativas" }));
+    expect(onUnavailable).toHaveBeenCalledWith(1);
+  });
+
   it("oculta el esfuerzo acumulado cuando se pide", () => {
     render(<RouteTimeline stops={stops} showCumulative={false} />);
 

@@ -1,6 +1,6 @@
 """Itinerary schema."""
 
-from datetime import date
+from datetime import date, time
 from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
@@ -38,6 +38,44 @@ class ItineraryRead(ORMSchema):
     activity_count: int
     package_id: int
     guide_id: int
+
+
+class ItineraryStop(BaseModel):
+    """An activity of the itinerary with when it starts and where it takes place."""
+
+    activity_id: int
+    order: int
+    start_time: time
+    activity_name: str
+    attraction_id: int
+    attraction_name: str
+    activity_type_code: str
+    effort_level: int
+    duration_minutes: int
+
+
+class ItineraryDay(BaseModel):
+    """The stops of one day, in the order they are visited.
+
+    A day is a number, not a date: the itinerary is a plan, and it gets dates once a group
+    travels with it.
+    """
+
+    day: int
+    stops: list[ItineraryStop]
+
+
+class ItineraryDetail(ItineraryRead):
+    """An itinerary with what its detail screen shows: names, parameters and stops by day."""
+
+    package_name: str
+    package_categories: list[str]
+    guide_name: str
+    is_mine: bool
+    # True once the itinerary has been assigned to a tourist, whatever their progress
+    assigned: bool
+    proportion_types: list[ProportionTypeParam]
+    days: list[ItineraryDay]
 
 
 class ItineraryGenerate(BaseModel):

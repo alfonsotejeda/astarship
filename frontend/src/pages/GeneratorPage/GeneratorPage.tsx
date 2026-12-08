@@ -24,7 +24,7 @@ import type { Activity } from "@/lib/api/activities";
 import { useActivityTypes, useCategories } from "@/lib/api/catalogs";
 import type { Category } from "@/lib/api/catalogs";
 import { useGenerateItinerary, useSubmitItinerary } from "@/lib/api/itineraries";
-import type { GenerateItineraryRequest, ItineraryDetail } from "@/lib/api/itineraries";
+import type { GeneratedItinerary, GenerateItineraryRequest } from "@/lib/api/itineraries";
 import { usePackages } from "@/lib/api/packages";
 import type { Package } from "@/lib/api/packages";
 import { formatDate, formatItineraryCode, formatTime, isToday } from "@/lib/format";
@@ -127,7 +127,8 @@ function Generator({ packages, categories, types }: GeneratorProps) {
 
   const valid = validate(form, types);
   const canGenerate = Object.values(valid).every(Boolean) && selected.length >= form.total;
-  const itinerary = submit.data ?? generate.data;
+  // Submitting changes only its review fields: the rest, like the criteria, stays the generator's
+  const itinerary = generate.data && { ...generate.data, ...submit.data };
 
   function update(changes: Partial<GeneratorForm>) {
     setForm(current => ({ ...current, ...changes }));
@@ -529,7 +530,7 @@ function SelectionPanel({ selected, types, total, canGenerate, generating, gener
 }
 
 type ResultSectionProps = {
-  itinerary: ItineraryDetail;
+  itinerary: GeneratedItinerary;
   types: TypeOption[];
   submitting: boolean;
   onSubmit: () => void;

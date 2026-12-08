@@ -1,4 +1,7 @@
 .dialog {
+  /* Tailwind's preflight zeroes the margin of every element, and with it the `margin: auto`
+     that centres a native modal <dialog>; without this it sticks to the top-left corner */
+  margin: auto;
   width: calc(100% - 2 * var(--space-4));
   max-width: 480px;
   padding: 0;
