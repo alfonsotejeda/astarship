@@ -1,14 +1,14 @@
 """Package service."""
 
-from sqlalchemy import case, delete, distinct, func, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models.assignment import Assignment
+from app.models.booking import Booking
 from app.models.category import Category
 from app.models.coverage import Coverage
 from app.models.itinerary import Itinerary
 from app.models.package import Package
-from app.models.status import ItineraryStatus, ReviewStatus
+from app.models.status import BookingStatus, ItineraryStatus, ReviewStatus
 from app.schemas.package import PackageCategoriesUpdate, PackageCreate, PackageUpdate
 
 
@@ -20,8 +20,8 @@ def list_packages(db: Session, status: ReviewStatus | None = None) -> list[Packa
     categories in a single extra query, so the list takes a constant number of
     queries no matter how many packages there are.
 
-    The itinerary and enrollment counters are attached with a single aggregate
-    query, so they keep the same constant number of queries regardless of N.
+    The itinerary and enrollment counters are attached with two aggregate
+    queries, so they keep the same constant number of queries regardless of N.
     """
     statement = select(Package).options(selectinload(Package.categories))
     if status is not None:
@@ -36,7 +36,7 @@ def get_package(db: Session, package_id: int) -> Package | None:
 
     PackageRead serializes categories, so they are fetched together with the
     package instead of being lazy-loaded in a separate query. The itinerary and
-    enrollment counters are attached with a single aggregate query.
+    enrollment counters are attached with two aggregate queries.
     """
     package = db.get(Package, package_id, options=[selectinload(Package.categories)])
     if package is not None:
@@ -47,35 +47,43 @@ def get_package(db: Session, package_id: int) -> Package | None:
 def attach_package_counters(db: Session, packages: list[Package]) -> None:
     """Fill ``approved_itineraries``, ``total_itineraries`` and ``enrolled`` on each package.
 
-    ``total_itineraries`` counts the itineraries of the package, ``approved_itineraries``
-    only those in ``approved`` status, and ``enrolled`` the distinct tourists assigned
-    to any of those itineraries (joined through ``assignments``).
+    ``total_itineraries`` counts the itineraries of the package and ``approved_itineraries``
+    only those in ``approved`` status. ``enrolled`` counts the tourists enrolled in the
+    package, that is, with a booking that is pending or assigned (RF-10): a rejected or
+    cancelled booking does not count.
 
-    It runs one aggregate query no matter how many packages there are, so listing keeps
-    a constant number of queries. Packages without itineraries get 0 everywhere.
+    It runs two aggregate queries no matter how many packages there are, so listing keeps
+    a constant number of queries. Packages without itineraries or bookings get 0.
     """
     if not packages:
         return
     ids = [package.id for package in packages]
-    statement = (
+    itineraries = (
         select(
             Itinerary.package_id.label("package_id"),
-            func.count(distinct(Itinerary.id)).label("total_itineraries"),
-            func.count(
-                distinct(case((Itinerary.status == ItineraryStatus.APPROVED, Itinerary.id)))
-            ).label("approved_itineraries"),
-            func.count(distinct(Assignment.tourist_id)).label("enrolled"),
+            func.count(Itinerary.id).label("total"),
+            func.count(case((Itinerary.status == ItineraryStatus.APPROVED, Itinerary.id))).label(
+                "approved"
+            ),
         )
-        .outerjoin(Assignment, Assignment.itinerary_id == Itinerary.id)
         .where(Itinerary.package_id.in_(ids))
         .group_by(Itinerary.package_id)
     )
-    rows = {row.package_id: row for row in db.execute(statement)}
+    enrolled = (
+        select(Booking.package_id, func.count(Booking.tourist_id))
+        .where(
+            Booking.package_id.in_(ids),
+            Booking.status.in_([BookingStatus.PENDING, BookingStatus.ASSIGNED]),
+        )
+        .group_by(Booking.package_id)
+    )
+    itinerary_counts = {row.package_id: row for row in db.execute(itineraries)}
+    enrolled_counts = dict(db.execute(enrolled).all())
     for package in packages:
-        row = rows.get(package.id)
-        package.total_itineraries = row.total_itineraries if row is not None else 0
-        package.approved_itineraries = row.approved_itineraries if row is not None else 0
-        package.enrolled = row.enrolled if row is not None else 0
+        row = itinerary_counts.get(package.id)
+        package.total_itineraries = row.total if row is not None else 0
+        package.approved_itineraries = row.approved if row is not None else 0
+        package.enrolled = enrolled_counts.get(package.id, 0)
 
 
 def find_package_by_name_destination(

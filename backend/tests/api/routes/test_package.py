@@ -4,8 +4,8 @@ from datetime import date
 
 import pytest
 
-from app.models.assignment import Assignment
-from app.models.status import ItineraryStatus
+from app.models.booking import Booking
+from app.models.status import BookingStatus, ItineraryStatus
 from app.schemas.authorization import AuthorizationUpsert
 from app.schemas.itinerary import ItineraryCreate
 from app.schemas.package import PackageCreate
@@ -488,25 +488,25 @@ def test_list_packages_returns_itinerary_and_enrollment_counts(client, db_sessio
     rejected.status = ItineraryStatus.REJECTED
     db_session.commit()
 
+    cleo = user_service.create_user(
+        db_session,
+        TouristCreate(
+            name="Cleo",
+            role="tourist",
+            email="cleo-route@example.com",
+            password="x",
+            age=32,
+        ),
+    )
     db_session.add_all(
         [
-            Assignment(
-                itinerary_id=approved.id,
-                tourist_id=ada.id,
-                assignment_date=date(2026, 2, 1),
-                admin_id=admin_id,
-            ),
-            Assignment(
-                itinerary_id=approved.id,
-                tourist_id=ben.id,
-                assignment_date=date(2026, 2, 1),
-                admin_id=admin_id,
-            ),
-            Assignment(
-                itinerary_id=pending.id,
-                tourist_id=ada.id,
-                assignment_date=date(2026, 2, 1),
-                admin_id=admin_id,
+            Booking(tourist_id=ada.id, package_id=package.id, status=BookingStatus.PENDING),
+            Booking(tourist_id=ben.id, package_id=package.id, status=BookingStatus.ASSIGNED),
+            Booking(
+                tourist_id=cleo.id,
+                package_id=package.id,
+                status=BookingStatus.REJECTED,
+                rejection_reason="Sin plazas",
             ),
         ]
     )
