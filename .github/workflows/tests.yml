@@ -34,3 +34,57 @@ jobs:
       - name: Run pytest
         working-directory: backend
         run: uv run pytest --tb=short -q
+
+  migrations:
+    name: Check Alembic migrations
+    runs-on: ubuntu-latest
+
+    services:
+      database:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: astarship
+          POSTGRES_PASSWORD: astarship
+          POSTGRES_DB: astarship
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U astarship -d astarship"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql+psycopg://astarship:astarship@localhost:5432/astarship
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        working-directory: backend
+        run: uv sync --group dev
+
+      - name: Require a single Alembic head
+        working-directory: backend
+        run: |
+          heads="$(uv run alembic heads)"
+          echo "$heads"
+          if [ "$(echo "$heads" | grep -c .)" -ne 1 ]; then
+            echo "::error::Alembic has more than one head; point the new migration's down_revision at the head on main."
+            exit 1
+          fi
+
+      - name: Upgrade an empty database to head
+        working-directory: backend
+        run: uv run alembic upgrade head
