@@ -2,9 +2,8 @@
 
 from datetime import date
 
-from sqlalchemy import event
-
 import pytest
+from sqlalchemy import event
 
 from app.models.assignment import Assignment
 from app.models.status import ItineraryStatus, ReviewStatus
