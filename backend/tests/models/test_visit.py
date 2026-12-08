@@ -94,11 +94,13 @@ def test_rating_out_of_range_is_rejected(db_session, visit_scenario, rating):
         db_session.flush()
 
 
-def test_a_done_visit_without_rating_is_rejected(db_session, visit_scenario):
-    db_session.add(_visit(visit_scenario, status="done", rating=None))
+def test_a_done_visit_can_be_marked_before_it_is_rated(db_session, visit_scenario):
+    visit = _visit(visit_scenario, status="done", rating=None)
+    db_session.add(visit)
+    db_session.flush()
 
-    with pytest.raises(IntegrityError):
-        db_session.flush()
+    assert visit.status == "done"
+    assert visit.rating is None
 
 
 def test_unknown_status_is_rejected(db_session, visit_scenario):

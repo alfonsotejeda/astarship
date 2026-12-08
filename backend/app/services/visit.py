@@ -28,12 +28,6 @@ def _check_itinerary_composition(db: Session, itinerary_id: int, activity_id: in
         raise LookupError("Itinerary Composition not found")
 
 
-def _check_rating(status: str, rating: int | None):
-    """Ensure a completed activity has a rating."""
-    if status == "done" and rating is None:
-        raise ValueError("A done visit needs a rating")
-
-
 def create_visit(db: Session, data: VisitCreated) -> Visit:
     """Create a visit."""
     _check_assignment(db, data.itinerary_id, data.tourist_id, data.assignment_date)
@@ -44,7 +38,6 @@ def create_visit(db: Session, data: VisitCreated) -> Visit:
         is not None
     ):
         raise ValueError("Visit already registered")  # -> Debemos de cambiar esto
-    _check_rating(data.status, data.rating)
 
     visit = Visit(**data.model_dump())
     db.add(visit)
@@ -88,9 +81,6 @@ def update_visit(
         raise LookupError("Visit not found")
 
     changes = data.model_dump(exclude_unset=True)
-    status = changes.get("status", visit.status)
-    rating = changes.get("rating", visit.rating)
-    _check_rating(status, rating)
 
     for field, value in changes.items():
         setattr(visit, field, value)

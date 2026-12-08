@@ -11,10 +11,12 @@ from app.schemas.booking import BookingRead
 from app.schemas.modification_request import SupportGuideRead
 from app.schemas.rating import TripRatings
 from app.schemas.today import TodayRead
+from app.schemas.trip import TripAssignmentDetail, TripAssignmentRead
 from app.services import booking as booking_service
 from app.services import modification_request as modification_request_service
 from app.services import rating as rating_service
 from app.services import today as today_service
+from app.services import trip as trip_service
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -40,6 +42,29 @@ def list_my_bookings(
         db, tourist_id=current_user.id, descending=True
     )
     return [_to_read(b) for b in bookings]
+
+
+@router.get("/assignments", response_model=list[TripAssignmentRead])
+def read_my_assignments(
+    user: User = Depends(require_tourist), db: Session = Depends(get_db)
+) -> list[dict]:
+    """Return every trip assigned to the authenticated tourist (RF-24)."""
+    return trip_service.list_my_assignments(db, user.id)
+
+
+@router.get("/assignments/{itinerary_id}", response_model=TripAssignmentDetail)
+def read_my_assignment(
+    itinerary_id: int,
+    user: User = Depends(require_tourist),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return the detail of one of the authenticated tourist's trips (RF-24)."""
+    try:
+        return trip_service.get_my_assignment(db, user.id, itinerary_id)
+    except LookupError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(error)
+        ) from error
 
 
 @router.get(

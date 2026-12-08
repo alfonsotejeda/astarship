@@ -109,8 +109,12 @@ def test_create_visit_with_invalid_assignment_date_returns_422(client, visit_sce
     assert _create(client, visit_scenario, assignment_date="not-a-date").status_code == 422
 
 
-def test_create_done_visit_without_rating_returns_422(client, visit_scenario):
-    assert _create(client, visit_scenario, rating=None).status_code == 422
+def test_create_done_visit_without_rating_returns_201(client, visit_scenario):
+    response = _create(client, visit_scenario, rating=None)
+
+    assert response.status_code == 201
+    assert response.json()["status"] == "done"
+    assert response.json()["rating"] is None
 
 
 def test_create_visit_with_unknown_status_returns_422(client, visit_scenario):
@@ -228,12 +232,14 @@ def test_update_visit_only_changes_the_visit_of_that_date(client, db_session, vi
     assert client.get(other_url).json()["rating"] == 3
 
 
-def test_update_visit_returns_409_when_a_done_visit_loses_its_rating(client, visit_scenario):
+def test_update_visit_can_clear_the_rating_of_a_done_visit(client, visit_scenario):
     _create(client, visit_scenario)
 
     response = client.patch(_url(visit_scenario), json={"rating": None})
 
-    assert response.status_code == 409
+    assert response.status_code == 200
+    assert response.json()["status"] == "done"
+    assert response.json()["rating"] is None
 
 
 def test_update_visit_returns_422_for_a_null_status(client, visit_scenario):

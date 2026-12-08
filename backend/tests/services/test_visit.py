@@ -189,20 +189,26 @@ def test_update_visit_only_changes_the_visit_of_that_date(db_session, visit_scen
     assert other.rating == 3
 
 
-def test_update_visit_cannot_leave_a_done_visit_without_rating(db_session, visit_scenario):
+def test_update_visit_can_clear_the_rating_of_a_done_visit(db_session, visit_scenario):
     _create(db_session, visit_scenario)
 
-    with pytest.raises(ValueError, match="rating"):
-        visit_service.update_visit(db_session, *_key(visit_scenario), VisitUpdate(rating=None))
+    updated = visit_service.update_visit(
+        db_session, *_key(visit_scenario), VisitUpdate(rating=None)
+    )
 
-    assert visit_service.get_visit(db_session, *_key(visit_scenario)).rating == 5
+    assert updated.status == "done"
+    assert updated.rating is None
 
 
-def test_update_visit_to_done_requires_a_rating(db_session, visit_scenario):
+def test_update_visit_to_done_without_a_rating_works(db_session, visit_scenario):
     _create(db_session, visit_scenario, status="skipped", rating=None)
 
-    with pytest.raises(ValueError, match="rating"):
-        visit_service.update_visit(db_session, *_key(visit_scenario), VisitUpdate(status="done"))
+    updated = visit_service.update_visit(
+        db_session, *_key(visit_scenario), VisitUpdate(status="done")
+    )
+
+    assert updated.status == "done"
+    assert updated.rating is None
 
 
 def test_update_visit_to_done_with_a_rating_works(db_session, visit_scenario):
