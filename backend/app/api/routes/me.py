@@ -1,6 +1,6 @@
 """Authenticated user-specific routes."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps.auth import get_current_user, require_tourist
@@ -8,9 +8,11 @@ from app.api.routes.booking import _to_read
 from app.db.session import get_db
 from app.models.user.user import User
 from app.schemas.booking import BookingRead
+from app.schemas.modification_request import SupportGuideRead
 from app.schemas.rating import TripRatings
 from app.schemas.today import TodayRead
 from app.services import booking as booking_service
+from app.services import modification_request as modification_request_service
 from app.services import rating as rating_service
 from app.services import today as today_service
 
@@ -38,3 +40,19 @@ def list_my_bookings(
         db, tourist_id=current_user.id, descending=True
     )
     return [_to_read(b) for b in bookings]
+
+
+@router.get(
+    "/assignments/{itinerary_id}/support-guides",
+    response_model=list[SupportGuideRead],
+)
+def list_support_guides(
+    itinerary_id: int,
+    user: User = Depends(require_tourist),
+    db: Session = Depends(get_db),
+) -> list[SupportGuideRead]:
+    """Return the other guides of the package that can support a request (RF-30)."""
+    try:
+        return modification_request_service.list_support_guides(db, user.id, itinerary_id)
+    except LookupError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error

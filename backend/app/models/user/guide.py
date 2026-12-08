@@ -20,6 +20,7 @@ class Guide(Base):
     user = relationship("User", back_populates="guide")
     authorizations: Mapped[list[Authorization]] = relationship(cascade="all, delete-orphan")
     modification_requests: Mapped[list[ModificationRequest]] = relationship(
-        cascade="all, delete-orphan"
+        cascade="all, delete-orphan",
+        foreign_keys="[ModificationRequest.guide_id]",
     )
     activities: Mapped[list["Activity"]] = relationship(back_populates="guide")
