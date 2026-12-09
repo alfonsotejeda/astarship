@@ -37,6 +37,24 @@ cd frontend && pnpm install && pnpm dev
 - [Modelo entidad-relación y esquema lógico](docs/merx/)
 - [Pantallas](planificacion/pantallas.md)
 
+## Tests y cobertura (Backend)
+
+Los tests del backend se ejecutan con pytest desde el directorio `backend/`:
+
+```bash
+cd backend
+uv run pytest --cov=app --cov-branch --cov-report=term-missing
+```
+
+El CI (`.github/workflows/tests.yml`) ejecuta dos jobs:
+
+- **pytest**: corre ruff, pytest con cobertura (`--cov=app --cov-branch`), publica el resumen en el Job Summary y sube el artifact `backend-coverage` (`coverage.xml`). El job falla automáticamente si la cobertura baja del baseline.
+- **migrations**: levanta PostgreSQL (`postgres:18-alpine`), valida que Alembic tenga un solo head, ejecuta `alembic upgrade head`, verifica reversibilidad con `downgrade base` → `upgrade head`, y ejecuta `pytest tests/test_migrations.py -v` para confirmar el ciclo de migraciones contra PostgreSQL real.
+
+### Baseline de cobertura
+
+El baseline acordado en el issue #329 es `fail_under = 92%` (configurado en `backend/pyproject.toml` bajo `[tool.coverage.report]`). La cobertura medida al cerrar el issue fue de **98.36%** (statements) / ~95.4% (branches). El baseline debe revisarse periódicamente al alza cuando la cobertura siga subiendo.
+
 ## Equipo
 
 Proyecto de Bases de Datos II e Ingeniería de Software, curso 2026–2027, Facultad de Matemática y Computación.

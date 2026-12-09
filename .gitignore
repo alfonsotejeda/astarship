@@ -58,3 +58,9 @@ pnpm-debug.log*
 *.nav
 *.snm
 *.vrb
+
+# Coverage (backend Python)
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/

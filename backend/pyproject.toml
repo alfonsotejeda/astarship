@@ -20,6 +20,7 @@ dev = [
     "httpx2>=2.0.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.16.9",
 ]
 
@@ -43,3 +44,21 @@ convention = "google"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 pythonpath = ["."]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+omit = ["app/__init__.py"]
+
+[tool.coverage.report]
+# Baseline revisado en el issue #329: cobertura medida en 98.36% tras cubrir los
+# huecos críticos (rutas de categorías, schemas de alto riesgo, modelos Category y
+# PackageValidation). fail_under se fija en 92% (margen de ~6 puntos para no bloquear
+# trabajo no relacionado) y debe revisarse al alza cuando la cobertura siga subiendo.
+show_missing = true
+fail_under = 92
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
