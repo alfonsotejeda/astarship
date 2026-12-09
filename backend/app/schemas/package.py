@@ -17,15 +17,20 @@ PackagePermission = Literal[
 ]
 
 
-class PackageCreate(BaseModel):
+class PackageCreateRequest(BaseModel):
+    """What the API receives to create a package; the admin is the one who asks."""
+
+    name: str
+    destination: str
+
+
+class PackageCreate(PackageCreateRequest):
     """Fields required to create a package.
 
     A package is always born pending: `status` only changes through an update.
     The admin that generates it is fixed at creation.
     """
 
-    name: str
-    destination: str
     admin_id: int
 
 

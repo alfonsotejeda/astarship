@@ -13,13 +13,13 @@ from app.models.user.user import User
 from app.schemas.package import (
     PackageCategoriesUpdate,
     PackageCreate,
+    PackageCreateRequest,
     PackageRead,
     PackageUpdate,
 )
 from app.schemas.user import TouristRead
 from app.services import booking as booking_service
 from app.services import package as package_service
-from app.services import user as user_service
 
 router = APIRouter(prefix="/packages", tags=["packages"])
 
@@ -86,13 +86,15 @@ def get_package(
 
 @router.post("", response_model=PackageRead, status_code=status.HTTP_201_CREATED)
 def create_package(
-    data: PackageCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin)
+    data: PackageCreateRequest,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
 ) -> PackageRead:
-    """Create a new package; the name and destination pair must be unique."""
-    if user_service.get_admin(db, data.admin_id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Admin not found")
+    """Create a new package for the admin who asks; the name and destination pair must be unique."""
     try:
-        package = package_service.create_package(db, data)
+        package = package_service.create_package(
+            db, PackageCreate(**data.model_dump(), admin_id=admin.id)
+        )
     except (ValueError, IntegrityError) as exc:
         _raise_conflict(db, exc)
     return package_service.read_package(db, package, admin)

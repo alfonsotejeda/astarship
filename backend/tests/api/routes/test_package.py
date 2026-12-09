@@ -32,11 +32,11 @@ def _create_package(client, admin_id, name="Europa Capitales", destination="Par�
     ).json()
 
 
-def test_create_package_returns_201(client, admin_id):
-    response = client.post(
-        "/api/packages",
-        json={"name": "Rutas del Sur", "destination": "Sevilla", "admin_id": admin_id},
-    )
+def test_create_package_returns_201_for_the_admin_who_asks(client, as_user, admin_id):
+    with as_user(admin_id):
+        response = client.post(
+            "/api/packages", json={"name": "Rutas del Sur", "destination": "Sevilla"}
+        )
 
     assert response.status_code == 201
     body = response.json()
@@ -63,22 +63,17 @@ def test_create_package_requires_name_and_destination(client, admin_id):
     )
 
 
-def test_create_package_requires_admin_id(client, admin_id):
-    response = client.post("/api/packages", json={"name": "X", "destination": "Y"})
+def test_create_package_ignores_an_admin_id_in_the_payload(client, as_user, admin_id):
+    with as_user(admin_id):
+        response = client.post(
+            "/api/packages", json={"name": "X", "destination": "Y", "admin_id": 999999}
+        )
 
-    assert response.status_code == 422
-
-
-def test_create_package_returns_404_when_admin_missing(client, admin_id):
-    response = client.post(
-        "/api/packages", json={"name": "X", "destination": "Y", "admin_id": 999999}
-    )
-
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Admin not found"
+    assert response.status_code == 201
+    assert response.json()["admin_id"] == admin_id
 
 
-def test_create_package_rejects_non_admin_user(client, admin_id):
+def test_create_package_rejects_non_admin_user(client, as_user, admin_id):
     guide_id = client.post(
         "/api/users",
         json={
@@ -90,15 +85,15 @@ def test_create_package_rejects_non_admin_user(client, admin_id):
         },
     ).json()["id"]
 
-    response = client.post(
-        "/api/packages", json={"name": "X", "destination": "Y", "admin_id": guide_id}
-    )
+    with as_user(guide_id):
+        response = client.post("/api/packages", json={"name": "X", "destination": "Y"})
 
-    assert response.status_code == 404
+    assert response.status_code == 403
 
 
-def test_update_package_ignores_admin_id(client, admin_id):
-    created = _create_package(client, admin_id)
+def test_update_package_ignores_admin_id(client, as_user, admin_id):
+    with as_user(admin_id):
+        created = _create_package(client, admin_id)
 
     response = client.patch(f"/api/packages/{created['id']}", json={"admin_id": 999999})
 
@@ -525,10 +520,11 @@ def test_list_packages_returns_itinerary_and_enrollment_counts(client, db_sessio
 
 
 @pytest.fixture
-def roles(client, db_session, admin_id):
-    """Two packages, Rome approved and Paris pending; Gil may generate only in Rome."""
-    rome = _create_package(client, admin_id, name="Roma clásica", destination="Roma")
-    paris = _create_package(client, admin_id, name="París", destination="París")
+def roles(client, db_session, as_user, admin_id):
+    """Two packages of Ada, Rome approved and Paris pending; Gil may generate only in Rome."""
+    with as_user(admin_id):
+        rome = _create_package(client, admin_id, name="Roma clásica", destination="Roma")
+        paris = _create_package(client, admin_id, name="París", destination="París")
     client.patch(f"/api/packages/{rome['id']}", json={"status": "approved"})
     gil = user_service.create_user(
         db_session,
