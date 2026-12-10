@@ -79,6 +79,12 @@ def test_read_validates_from_orm_instance():
         approved_itineraries = 0
         total_itineraries = 1
         enrolled = 0
+        admin_name = "Ana"
+        people = []
+        my_permissions = []
+        can_edit = True
+        can_validate = False
+        last_validation = None
 
     read = PackageRead.model_validate(FakeORM())
 
@@ -92,3 +98,9 @@ def test_read_validates_from_orm_instance():
     assert read.approved_itineraries == 0
     assert read.total_itineraries == 1
     assert read.enrolled == 0
+    assert read.admin_name == "Ana"
+    assert read.people == []
+    assert read.my_permissions == []
+    assert read.can_edit is True
+    assert read.can_validate is False
+    assert read.last_validation is None

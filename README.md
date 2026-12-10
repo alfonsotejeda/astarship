@@ -49,7 +49,7 @@ uv run pytest --cov=app --cov-branch --cov-report=term-missing
 El CI (`.github/workflows/tests.yml`) ejecuta dos jobs:
 
 - **pytest**: corre ruff, pytest con cobertura (`--cov=app --cov-branch`), publica el resumen en el Job Summary y sube el artifact `backend-coverage` (`coverage.xml`). El job falla automáticamente si la cobertura baja del baseline.
-- **migrations**: levanta PostgreSQL (`postgres:18-alpine`), valida que Alembic tenga un solo head, ejecuta `alembic upgrade head`, verifica reversibilidad con `downgrade base` → `upgrade head`, y ejecuta `pytest tests/test_migrations.py -v` para confirmar el ciclo de migraciones contra PostgreSQL real.
+- **migrations**: levanta PostgreSQL (`postgres:18-alpine`), valida que Alembic tenga un solo head, ejecuta `alembic upgrade head` y luego `pytest tests/test_migrations.py -v`, que verifica la reversibilidad (`downgrade base` → `upgrade head`) contra PostgreSQL real. Ese test borra todas las tablas de la base donde corre, así que solo se ejecuta si `MIGRATIONS_TEST_DATABASE_URL` apunta a una base desechable; en local, sin esa variable, se salta (nunca usa `DATABASE_URL`).
 
 ### Baseline de cobertura
 

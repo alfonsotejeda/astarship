@@ -13,6 +13,11 @@ from app.core.config import get_settings
 
 BACKEND = Path(__file__).resolve().parents[1]
 
+# The migration cycle drops every table of the database it runs on, so it only runs when this
+# variable names a throwaway PostgreSQL database. It never reads DATABASE_URL: a developer who
+# exports it to run the API would lose their data on a plain `pytest`.
+MIGRATIONS_TEST_URL_VAR = "MIGRATIONS_TEST_DATABASE_URL"
+
 
 def _alembic_config(database_url: str | None = None) -> Config:
     """Build an Alembic config for the project migrations, overriding the DB URL if given."""
@@ -21,6 +26,14 @@ def _alembic_config(database_url: str | None = None) -> Config:
     if database_url is not None:
         config.set_main_option("sqlalchemy.url", database_url)
     return config
+
+
+def _table_names(database_url: str) -> set[str]:
+    engine = create_engine(database_url)
+    try:
+        return set(inspect(engine).get_table_names())
+    finally:
+        engine.dispose()
 
 
 def test_migrations_have_a_single_head():
@@ -33,39 +46,27 @@ def test_migrations_have_a_single_head():
     assert len(heads) == 1, f"Alembic has several heads {heads}: run `alembic merge heads`"
 
 
-def test_migrations_upgrade_downgrade_upgrade_cycle(tmp_path):
+def test_migrations_upgrade_downgrade_upgrade_cycle():
     """The full migration history must be reversible against a real database.
 
     Runs upgrade(head) -> downgrade(base) -> upgrade(head) and asserts that:
     * after downgrade(base) only the alembic_version table remains,
     * after the second upgrade(head) the domain tables exist again.
 
-    The test is safe when the database already sits at head: the first upgrade("head")
-    is a no-op, downgrade("base") strips everything down to alembic_version, and the
-    second upgrade("head") recreates all domain tables cleanly. Every SQLAlchemy engine
-    is disposed after use.
-
-    Note: the historical migration 2026_10_22_1200-5c1e7a9d2b40 executes
-    ALTER TABLE ... ALTER COLUMN ... DROP DEFAULT as raw SQL (op.execute), which SQLite
-    does not support outside Alembic batch mode. render_as_batch does not apply to raw
-    op.execute, so the full cycle is skipped on SQLite and should run for real against
-    PostgreSQL (e.g. in CI via the DATABASE_URL service) where the cycle is expected
-    to pass.
+    It DROPS EVERY TABLE of the database it runs on, so it is opt-in: it runs only when
+    MIGRATIONS_TEST_DATABASE_URL names a throwaway PostgreSQL database (CI's migrations job
+    sets it). SQLite cannot run it: the historical migration 5c1e7a9d2b40 executes
+    ALTER TABLE ... ALTER COLUMN ... DROP DEFAULT as raw SQL, which batch mode does not cover.
     """
-    # Use DATABASE_URL from the environment (e.g. the PostgreSQL service in CI) when
-    # available; otherwise fall back to a private SQLite file and skip, since SQLite
-    # cannot execute the historical ALTER COLUMN ... DROP DEFAULT raw SQL.
-    database_url = os.environ.get("DATABASE_URL")
+    database_url = os.environ.get(MIGRATIONS_TEST_URL_VAR)
     if not database_url or database_url.startswith("sqlite"):
         pytest.skip(
-            "Full migration cycle requires a PostgreSQL DATABASE_URL. SQLite cannot "
-            "execute the historical ALTER COLUMN ... DROP DEFAULT raw SQL in "
-            "migration 5c1e7a9d2b40."
+            f"Set {MIGRATIONS_TEST_URL_VAR} to a throwaway PostgreSQL database to run the "
+            "migration cycle; it drops every table."
         )
 
-    # get_settings() is @lru_cache and migrations/env.py reads it, so we override
-    # DATABASE_URL and clear the cache before building the Alembic config, restoring
-    # both afterwards so other tests are not affected.
+    # migrations/env.py takes the URL from get_settings(), which reads DATABASE_URL and is
+    # cached, so point both at the test database and restore them afterwards.
     previous_url = os.environ.get("DATABASE_URL")
     os.environ["DATABASE_URL"] = database_url
     get_settings.cache_clear()
@@ -73,23 +74,12 @@ def test_migrations_upgrade_downgrade_upgrade_cycle(tmp_path):
     try:
         config = _alembic_config(database_url)
 
-        engine = create_engine(database_url)
         command.upgrade(config, "head")
-        inspect(engine)
-        engine.dispose()
-
         command.downgrade(config, "base")
-        engine = create_engine(database_url)
-        inspector = inspect(engine)
-        tables_after_downgrade = set(inspector.get_table_names())
-        engine.dispose()
+        tables_after_downgrade = _table_names(database_url)
 
         command.upgrade(config, "head")
-        engine = create_engine(database_url)
-        inspector = inspect(engine)
-        tables_after_second_upgrade = set(inspector.get_table_names())
-        engine.dispose()
-
+        tables_after_second_upgrade = _table_names(database_url)
     finally:
         if previous_url is None:
             os.environ.pop("DATABASE_URL", None)
@@ -98,9 +88,7 @@ def test_migrations_upgrade_downgrade_upgrade_cycle(tmp_path):
         get_settings.cache_clear()
 
     # alembic_version is the only table Alembic creates by itself.
-    assert tables_after_downgrade == {"alembic_version"}, (
-        f"got {sorted(tables_after_downgrade)}"
-    )
+    assert tables_after_downgrade == {"alembic_version"}, f"got {sorted(tables_after_downgrade)}"
 
     expected_domain_tables = {"categories", "packages", "itineraries", "alembic_version"}
     assert expected_domain_tables.issubset(tables_after_second_upgrade), (
