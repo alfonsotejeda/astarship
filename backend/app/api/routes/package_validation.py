@@ -65,4 +65,4 @@ def create_validation(
         validation_service.create_validation(db, package, user.id, data)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    return package
+    return package_service.read_package(db, package, user)
