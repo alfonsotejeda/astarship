@@ -81,7 +81,7 @@ def db_session() -> Generator[Session, None, None]:
 
 
 def _test_admin() -> User:
-    """Admin that is never stored, so it doesn't show up in the data of a test."""
+    """Admin the `client` calls as; `client` stores it, since what it creates is in its name."""
     return User(id=0, name="Root", email="root@example.com", password_hash="", admin=Admin(id=0))
 
 
@@ -100,8 +100,13 @@ def anonymous_client(db_session: Session) -> Generator[TestClient, None, None]:
 
 
 @pytest.fixture
-def client(anonymous_client: TestClient) -> TestClient:
-    """TestClient authenticated as an admin; use `as_user` to call as someone else."""
+def client(anonymous_client: TestClient, db_session: Session) -> TestClient:
+    """TestClient authenticated as an admin; use `as_user` to call as someone else.
+
+    The admin is stored because a package records the admin who creates it (from the token).
+    """
+    db_session.add(_test_admin())
+    db_session.commit()
     app.dependency_overrides[get_current_user] = _test_admin
     return anonymous_client
 

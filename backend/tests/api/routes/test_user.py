@@ -125,14 +125,13 @@ def test_delete_user_removes_it(client):
     assert client.get(f"/api/users/{created['id']}").status_code == 404
 
 
-def test_delete_admin_with_packages_returns_409(client):
+def test_delete_admin_with_packages_returns_409(client, as_user):
     admin = client.post(
         "/api/users",
         json={"name": "Ada", "role": "admin", "email": "ada@example.com", "password": "x"},
     ).json()
-    client.post(
-        "/api/packages", json={"name": "Andes", "destination": "Peru", "admin_id": admin["id"]}
-    )
+    with as_user(admin["id"]):
+        client.post("/api/packages", json={"name": "Andes", "destination": "Peru"})
 
     response = client.delete(f"/api/users/{admin['id']}")
 

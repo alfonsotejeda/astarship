@@ -11,7 +11,7 @@ from app.models.coverage import Coverage
 from app.models.package import Package
 from app.schemas.category import CategoryRead
 from app.schemas.coverage import CoverageCreate, CoverageRead
-from app.schemas.package import PackageRead
+from app.schemas.package import PackageSummary
 from app.services import coverage as cp_sv
 
 router = APIRouter(prefix="/coverage", tags=["coverage"])
@@ -24,7 +24,7 @@ def get_categories_by_package(package_id: int, db : Session = Depends(get_db)) -
     except LookupError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
 
-@router.get("/packages_by_category/{category_id}", response_model=list[PackageRead])
+@router.get("/packages_by_category/{category_id}", response_model=list[PackageSummary])
 def get_packages_by_category(category_id: int, db: Session = Depends(get_db)) -> list[Package]:
     """Devuelve los paquetes de una categoría."""
     try:
