@@ -57,7 +57,13 @@ def test_rejection_sets_the_activity_status_to_rejected(db_session, insert_activ
     activity = insert_activity()
     admin = _create_admin(db_session)
 
-    _validate(db_session, activity, admin, ValidationResult.REJECTED)
+    _validate(
+        db_session,
+        activity,
+        admin,
+        ValidationResult.REJECTED,
+        observations="No meeting point",
+    )
 
     assert activity.status is ReviewStatus.REJECTED
 
@@ -65,7 +71,13 @@ def test_rejection_sets_the_activity_status_to_rejected(db_session, insert_activ
 def test_revalidating_keeps_the_history_and_uses_the_latest_result(db_session, insert_activity):
     activity = insert_activity()
     admin = _create_admin(db_session)
-    _validate(db_session, activity, admin, ValidationResult.REJECTED)
+    _validate(
+        db_session,
+        activity,
+        admin,
+        ValidationResult.REJECTED,
+        observations="No meeting point",
+    )
     _correct(db_session, activity)
 
     _validate(db_session, activity, admin, ValidationResult.APPROVED)
@@ -78,7 +90,8 @@ def test_revalidating_keeps_the_history_and_uses_the_latest_result(db_session, i
 def test_validating_an_activity_that_is_not_pending_raises(db_session, insert_activity, first):
     activity = insert_activity()
     admin = _create_admin(db_session)
-    _validate(db_session, activity, admin, first)
+    fields = {"observations": "Duplicate"} if first is ValidationResult.REJECTED else {}
+    _validate(db_session, activity, admin, first, **fields)
 
     with pytest.raises(ValueError, match="pending"):
         _validate(db_session, activity, admin, ValidationResult.APPROVED)
@@ -89,7 +102,13 @@ def test_validating_an_activity_that_is_not_pending_raises(db_session, insert_ac
 def test_list_validations_returns_the_most_recent_first(db_session, insert_activity):
     activity = insert_activity()
     admin = _create_admin(db_session)
-    _validate(db_session, activity, admin, ValidationResult.REJECTED)
+    _validate(
+        db_session,
+        activity,
+        admin,
+        ValidationResult.REJECTED,
+        observations="No meeting point",
+    )
     _correct(db_session, activity)
     _validate(db_session, activity, admin, ValidationResult.APPROVED)
 
