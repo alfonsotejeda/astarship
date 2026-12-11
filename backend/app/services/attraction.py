@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models.activity import Activity
 from app.models.attraction import Attraction
+from app.models.city import City
 from app.models.user.user import User
 from app.schemas.activity import ActivityRead
 from app.schemas.attraction import (
@@ -166,8 +167,15 @@ def _route(network: AttractionNetwork, route: Route) -> AttractionRoute:
     )
 
 
+def _check_city(db: Session, city_id: int | None) -> None:
+    """Raise LookupError if a city was picked that does not exist."""
+    if city_id is not None and db.get(City, city_id) is None:
+        raise LookupError("City not found")
+
+
 def create_attraction(db: Session, data: AttractionCreate) -> Attraction:
-    """Create and persist a new attraction."""
+    """Create and persist a new attraction; LookupError if its city does not exist."""
+    _check_city(db, data.city_id)
     attraction = Attraction(**data.model_dump())
     db.add(attraction)
     db.commit()
@@ -177,7 +185,8 @@ def create_attraction(db: Session, data: AttractionCreate) -> Attraction:
 
 
 def update_attraction(db: Session, attraction: Attraction, data: AttractionUpdate) -> Attraction:
-    """Apply partial updates to an existing attraction."""
+    """Apply partial updates to an existing attraction; LookupError if its city does not exist."""
+    _check_city(db, data.city_id)
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(attraction, field, value)
     db.commit()

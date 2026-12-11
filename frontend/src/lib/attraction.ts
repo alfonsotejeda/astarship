@@ -5,9 +5,10 @@ import type { TravelMode } from "@/lib/api/trips";
 import { formatDecimal } from "@/lib/format";
 
 // The form keeps what the user types; it becomes numbers when saved
-export type AttractionDraft = { name: string; address: string; latitude: string; longitude: string };
+// city is the id picked from the list, as text; "" until one is picked
+export type AttractionDraft = { name: string; address: string; city: string; latitude: string; longitude: string };
 
-export const EMPTY_DRAFT: AttractionDraft = { name: "", address: "", latitude: "", longitude: "" };
+export const EMPTY_DRAFT: AttractionDraft = { name: "", address: "", city: "", latitude: "", longitude: "" };
 
 export const TRAVEL_MODE_LABEL: Record<TravelMode, string> = { walk: "A pie", taxi: "En taxi", bus: "En autobús" };
 
@@ -15,6 +16,7 @@ export function toDraft(attraction: Attraction): AttractionDraft {
   return {
     name: attraction.name,
     address: attraction.address,
+    city: attraction.city_id === null ? "" : String(attraction.city_id),
     latitude: String(attraction.latitude),
     longitude: String(attraction.longitude),
   };
@@ -30,6 +32,7 @@ export function draftErrors(draft: AttractionDraft) {
   return {
     name: draft.name.trim() ? undefined : "Escribe el nombre de la atracción.",
     address: draft.address.trim() ? undefined : "Escribe la dirección.",
+    city: draft.city ? undefined : "Elige la ciudad de la atracción.",
     location: hasLocation ? undefined : "Marca la ubicación en el mapa o escribe sus coordenadas.",
   };
 }
@@ -38,8 +41,10 @@ export function draftErrors(draft: AttractionDraft) {
 export function toForm(draft: AttractionDraft): AttractionForm | null {
   const latitude = coordinate(draft.latitude, 90);
   const longitude = coordinate(draft.longitude, 180);
-  if (!draft.name.trim() || !draft.address.trim() || latitude === null || longitude === null) return null;
-  return { name: draft.name.trim(), address: draft.address.trim(), latitude, longitude };
+  if (!draft.name.trim() || !draft.address.trim() || !draft.city || latitude === null || longitude === null) {
+    return null;
+  }
+  return { name: draft.name.trim(), address: draft.address.trim(), city_id: Number(draft.city), latitude, longitude };
 }
 
 export function draftPosition(draft: AttractionDraft) {

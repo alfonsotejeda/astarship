@@ -95,6 +95,8 @@ def create_package(
         package = package_service.create_package(
             db, PackageCreate(**data.model_dump(), admin_id=admin.id)
         )
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except (ValueError, IntegrityError) as exc:
         _raise_conflict(db, exc)
     return package_service.read_package(db, package, admin)
@@ -111,6 +113,8 @@ def update_package(
     package = _get_package_or_404(db, package_id)
     try:
         package = package_service.update_package(db, package, data)
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except (ValueError, IntegrityError) as exc:
         _raise_conflict(db, exc)
     return package_service.read_package(db, package, admin)

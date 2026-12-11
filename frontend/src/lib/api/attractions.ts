@@ -9,6 +9,8 @@ export interface Attraction {
   address: string;
   latitude: number;
   longitude: number;
+  // null for the attractions registered before there were cities
+  city_id: number | null;
   // Activities that take place there (Activity —At— Attraction)
   activity_count: number;
 }
@@ -50,6 +52,7 @@ export interface AttractionForm {
   address: string;
   latitude: number;
   longitude: number;
+  city_id?: number;
 }
 
 export function getAttractions() {

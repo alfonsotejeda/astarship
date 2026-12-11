@@ -14,6 +14,7 @@ from app.api.routes import (
     booking,
     catalog,
     category,
+    city,
     coverage,
     health,
     itinerary,
@@ -47,6 +48,7 @@ api_router.include_router(user.router)
 authenticated = [Depends(get_current_user)]
 api_router.include_router(package.router, dependencies=authenticated)
 api_router.include_router(category.router, dependencies=authenticated)
+api_router.include_router(city.router, dependencies=authenticated)
 api_router.include_router(activity.router, dependencies=authenticated)
 api_router.include_router(activity_validation.router, dependencies=authenticated)
 api_router.include_router(activity_type.router, dependencies=authenticated)

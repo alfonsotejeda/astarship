@@ -1,6 +1,7 @@
 import type { ActivityType } from "@/components/Badge/Badge";
 import type { Proportion } from "@/components/ProportionInput/ProportionInput";
 import { toActivityType } from "@/lib/api/activities";
+import type { Activity } from "@/lib/api/activities";
 import type { ActivityTypeItem } from "@/lib/api/catalogs";
 import type { Package } from "@/lib/api/packages";
 
@@ -73,4 +74,16 @@ export function toTypeOptions(activityTypes: ActivityTypeItem[]): TypeOption[] {
     const key = toActivityType(item.code);
     return key ? [{ key, code: item.code, label: item.name }] : [];
   });
+}
+
+// Why the generator doesn't offer an activity to a package by default, or null if it does.
+// An activity whose attraction has no city could be anywhere, so it is offered as before.
+export function outsidePackage(pkg: Package, activity: Activity, category?: string): string | null {
+  if (!pkg.categories.some(item => item.id === activity.category_id)) {
+    return `${category ?? "Su categoría"} no está entre las categorías del paquete`;
+  }
+  if (pkg.city_id !== null && activity.city_id !== null && activity.city_id !== pkg.city_id) {
+    return `Su atracción no está en ${pkg.destination}`;
+  }
+  return null;
 }

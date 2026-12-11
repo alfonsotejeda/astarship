@@ -26,6 +26,7 @@ from app.schemas.package import (
     PackageUpdate,
 )
 from app.schemas.package_validation import PackageValidationRead
+from app.services import city as city_service
 
 # The manager validates every package and every itinerary (MERX v1.8)
 MANAGER_PERMISSIONS: list[PackagePermission] = ["validate_itinerary", "validate_package"]
@@ -285,11 +286,15 @@ def create_package(db: Session, data: PackageCreate) -> Package:
         The persisted package.
 
     Raises:
+        LookupError: If the city does not exist.
         ValueError: If another package already uses the same name and destination.
     """
-    if find_package_by_name_destination(db, data.name, data.destination) is not None:
+    destination, city_id = _destination(db, data.destination, data.city_id)
+    if find_package_by_name_destination(db, data.name, destination) is not None:
         raise ValueError("Package with this name and destination already exists")
-    package = Package(name=data.name, destination=data.destination, admin_id=data.admin_id)
+    package = Package(
+        name=data.name, destination=destination, city_id=city_id, admin_id=data.admin_id
+    )
     db.add(package)
     db.commit()
     db.refresh(package)
@@ -310,6 +315,7 @@ def update_package(db: Session, package: Package, data: PackageUpdate) -> Packag
         The updated package.
 
     Raises:
+        LookupError: If the city does not exist.
         ValueError: If the update collides with another package's name and destination.
     """
     updates = {
@@ -317,6 +323,11 @@ def update_package(db: Session, package: Package, data: PackageUpdate) -> Packag
         for field, value in data.model_dump(exclude_unset=True).items()
         if value is not None
     }
+    if "city_id" in updates or "destination" in updates:
+        destination = updates.get("destination", package.destination)
+        updates["destination"], updates["city_id"] = _destination(
+            db, destination, updates.get("city_id")
+        )
     name = updates.get("name", package.name)
     destination = updates.get("destination", package.destination)
     clash = find_package_by_name_destination(db, name, destination, exclude_id=package.id)
@@ -327,6 +338,25 @@ def update_package(db: Session, package: Package, data: PackageUpdate) -> Packag
     db.commit()
     db.refresh(package)
     return package
+
+
+def _destination(db: Session, destination: str, city_id: int | None) -> tuple[str, int | None]:
+    """Return the destination and its city.
+
+    A city picked from the list gives the destination its name. A destination written by hand
+    links to the city spelled exactly the same, if there is one; it never creates a city, so a
+    typo doesn't end up in the list.
+
+    Raises:
+        LookupError: If the city picked does not exist.
+    """
+    if city_id is not None:
+        city = city_service.get_city(db, city_id)
+        if city is None:
+            raise LookupError("City not found")
+        return city.name, city.id
+    city = city_service.find_city_by_name(db, destination)
+    return destination, city.id if city is not None else None
 
 
 def set_package_categories(db: Session, package: Package, data: PackageCategoriesUpdate) -> Package:

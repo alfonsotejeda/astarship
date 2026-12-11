@@ -14,6 +14,7 @@ class AttractionCreate(BaseModel):
     address: str = Field(min_length=1, max_length=255)
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
+    city_id: int | None = None
 
 
 class AttractionUpdate(BaseModel):
@@ -23,6 +24,7 @@ class AttractionUpdate(BaseModel):
     address: str | None = Field(default=None, min_length=1, max_length=255)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
+    city_id: int | None = None
 
     @model_validator(mode="after")
     def _reject_explicit_null(self) -> "AttractionUpdate":
@@ -41,6 +43,7 @@ class AttractionRead(ORMSchema):
     address: str
     latitude: float
     longitude: float
+    city_id: int | None = None
 
 
 class AttractionConnection(BaseModel):

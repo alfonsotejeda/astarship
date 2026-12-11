@@ -22,6 +22,8 @@ class PackageCreateRequest(BaseModel):
 
     name: str
     destination: str
+    # Picked from the list of cities; the destination then takes the city's name
+    city_id: int | None = None
 
 
 class PackageCreate(PackageCreateRequest):
@@ -39,6 +41,7 @@ class PackageUpdate(BaseModel):
 
     name: str | None = None
     destination: str | None = None
+    city_id: int | None = None
     status: ReviewStatus | None = None
 
 
@@ -51,6 +54,7 @@ class PackageSummary(ORMSchema):
     status: ReviewStatus
     creation_date: date
     admin_id: int
+    city_id: int | None = None
     categories: list[CategoryRead]
 
 

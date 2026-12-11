@@ -25,6 +25,8 @@ export interface Activity {
   attraction_id: number | null;
   // Expanded for display: Attraction, Duration and the author (pantallas.md §2)
   attraction_name: string | null;
+  // The attraction's city, null if it has none
+  city_id: number | null;
   author_name: string | null;
   duration: number;
   // Times it appears in approved itineraries

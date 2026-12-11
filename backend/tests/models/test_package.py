@@ -12,7 +12,23 @@ def test_table_name():
 def test_expected_columns():
     columns = {c.name for c in Package.__table__.columns}
 
-    assert columns == {"id", "name", "destination", "status", "creation_date", "admin_id"}
+    assert columns == {
+        "id",
+        "name",
+        "destination",
+        "status",
+        "creation_date",
+        "admin_id",
+        "city_id",
+    }
+
+
+def test_city_id_references_cities_and_is_optional():
+    column = Package.__table__.c.city_id
+    (fk,) = column.foreign_keys
+
+    assert fk.target_fullname == "cities.id"
+    assert column.nullable is True
 
 
 def test_admin_id_references_admins():

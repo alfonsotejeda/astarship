@@ -97,7 +97,10 @@ def create_attraction(
     user: User = Depends(require_guide_or_admin),
 ) -> AttractionSummary:
     """Register a new attraction; guides register them (RF-01) and the admin may too."""
-    attraction = attraction_service.create_attraction(db, data)
+    try:
+        attraction = attraction_service.create_attraction(db, data)
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     return attraction_service.get_summary(db, attraction, user)
 
 
@@ -110,7 +113,10 @@ def update_attraction(
 ) -> AttractionSummary:
     """Update an existing attraction."""
     attraction = _get_attraction_or_404(db, attraction_id)
-    attraction = attraction_service.update_attraction(db, attraction, data)
+    try:
+        attraction = attraction_service.update_attraction(db, attraction, data)
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     return attraction_service.get_summary(db, attraction, admin)
 
 

@@ -48,6 +48,7 @@ from app.models.attraction import Attraction
 from app.models.authorization import Authorization
 from app.models.booking import Booking
 from app.models.category import Category
+from app.models.city import City
 from app.models.coverage import Coverage
 from app.models.itinerary import Itinerary
 from app.models.itinerary_approval import ItineraryApproval
@@ -142,6 +143,10 @@ def _seed(db: Session) -> None:
     museum = _attraction("Museo de la Ciudad", "Plaza de Armas, La Habana Vieja", meters_north=0)
     square = _attraction("Plaza de Armas", "Calle Tacón, La Habana Vieja", meters_north=1100)
     gallery = _attraction("Galería B", "Calle Obispo, La Habana Vieja", meters_north=1300)
+    # The demo's attractions are in La Habana, so its package offers them in the generator
+    havana_city = _city(db, "La Habana")
+    for attraction in (museum, square, gallery):
+        attraction.city_id = havana_city.id
     db.add_all([museum, square, gallery])
     db.flush()
 
@@ -178,6 +183,7 @@ def _seed(db: Session) -> None:
     havana = Package(
         name="La Habana colonial",
         destination="La Habana",
+        city_id=havana_city.id,
         admin_id=admin.id,
         status=ReviewStatus.APPROVED,
     )
@@ -424,6 +430,15 @@ def _category(db: Session, name: str) -> Category:
     found = db.scalars(select(Category).where(Category.name == name)).one_or_none()
     if found is None:
         found = Category(name=name)
+        db.add(found)
+        db.flush()
+    return found
+
+
+def _city(db: Session, name: str) -> City:
+    found = db.scalars(select(City).where(City.name == name)).one_or_none()
+    if found is None:
+        found = City(name=name)
         db.add(found)
         db.flush()
     return found
