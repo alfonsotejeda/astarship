@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.api.deps.auth import get_current_user
+from app.api.deps.auth import get_current_user, get_optional_user
 from app.core.config import get_settings
 from app.db.base import Base
 from app.db.session import get_db
@@ -108,6 +108,7 @@ def client(anonymous_client: TestClient, db_session: Session) -> TestClient:
     db_session.add(_test_admin())
     db_session.commit()
     app.dependency_overrides[get_current_user] = _test_admin
+    app.dependency_overrides[get_optional_user] = _test_admin
     return anonymous_client
 
 
@@ -119,11 +120,14 @@ def as_user(
 
     @contextmanager
     def acting_as(user_id: int) -> Generator[None, None, None]:
-        app.dependency_overrides[get_current_user] = lambda: db_session.get(User, user_id)
+        caller = lambda: db_session.get(User, user_id)  # noqa: E731
+        app.dependency_overrides[get_current_user] = caller
+        app.dependency_overrides[get_optional_user] = caller
         try:
             yield
         finally:
             app.dependency_overrides[get_current_user] = _test_admin
+            app.dependency_overrides[get_optional_user] = _test_admin
 
     return acting_as
 

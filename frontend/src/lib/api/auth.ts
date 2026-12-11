@@ -29,10 +29,8 @@ interface RegisterBase {
   password: string;
 }
 
-export type RegisterRequest =
-  | (RegisterBase & { role: "admin" | "operations_manager" })
-  | (RegisterBase & { role: "guide"; specialty: string })
-  | (RegisterBase & { role: "tourist"; age: number });
+// Public sign-up only creates tourists; the API refuses any other role without an admin
+export type RegisterRequest = RegisterBase & { role: "tourist"; age: number };
 
 export interface AuthSession {
   token: string;
