@@ -9,7 +9,7 @@ export type ReviewAction = "validate" | "approve";
 
 export type ReviewDecision = "approve" | "reject" | "redo";
 
-export type CriterionKey = "type_proportion" | "category_coverage" | "activity_count" | "late_high_effort";
+export type CriterionKey = "type_proportion" | "category_coverage" | "activity_count";
 
 export interface ProportionType {
   activity_type_code: string;
@@ -22,7 +22,7 @@ export interface EffortCounts {
   high: number;
 }
 
-// The API returns the first group of fields; the optional ones are still to come (#337, phase 2)
+// A row of GET /itineraries, as the current user sees it
 export interface ItinerarySummary {
   id: number;
   status: ItineraryStatus;
@@ -31,16 +31,16 @@ export interface ItinerarySummary {
   package_id: number;
   guide_id: number;
   activity_count: number;
-  assigned?: boolean;
-  package_name?: string;
-  guide_name?: string;
-  is_mine?: boolean;
-  review?: ReviewAction | null;
-  days?: number;
-  effort?: EffortCounts;
-  proportion_types?: ProportionType[];
-  criteria_met?: number;
-  criteria_total?: number;
+  assigned: boolean;
+  package_name: string;
+  guide_name: string;
+  is_mine: boolean;
+  review: ReviewAction | null;
+  days: number;
+  effort: EffortCounts;
+  proportion_types: ProportionType[];
+  criteria_met: number;
+  criteria_total: number;
 }
 
 export interface ItineraryStop {
@@ -64,12 +64,14 @@ export interface ItineraryDay {
   stops: ItineraryStop[];
 }
 
+// What was asked against what the itinerary got. `subject` is the activity type of a
+// proportion and the category of a coverage (its name in the detail, its id in the generator)
 export interface ItineraryCriterion {
   key: CriterionKey;
-  target: string;
-  actual: string;
-  ok: boolean;
-  detail?: string;
+  subject: string | null;
+  target: number;
+  actual: number;
+  met: boolean;
 }
 
 export interface DiscardedActivity {
@@ -87,7 +89,7 @@ export interface PackageHistoryItem {
   observations: string | null;
 }
 
-// What GET /itineraries/{id} returns; the optional fields are still to come (#337, phase 2)
+// What GET /itineraries/{id} returns, as the current user sees it
 export interface ItineraryDetail {
   id: number;
   status: ItineraryStatus;
@@ -103,12 +105,9 @@ export interface ItineraryDetail {
   is_mine: boolean;
   proportion_types: ProportionType[];
   days: ItineraryDay[];
-  review?: ReviewAction | null;
-  replaces_id?: number | null;
-  avoid_late_high_effort?: boolean;
-  criteria?: ItineraryCriterion[];
-  discarded?: DiscardedActivity[];
-  history?: PackageHistoryItem[];
+  review: ReviewAction | null;
+  criteria: ItineraryCriterion[];
+  history: PackageHistoryItem[];
 }
 
 // The generator's result, with what only the generation knows
