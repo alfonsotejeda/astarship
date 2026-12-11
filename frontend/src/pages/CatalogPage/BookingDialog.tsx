@@ -5,7 +5,7 @@ import { Dialog } from "@/components/Dialog/Dialog";
 import { Field } from "@/components/Field/Field";
 import { useBookPackage } from "@/lib/api/bookings";
 import type { CatalogPackageDetail } from "@/lib/api/catalog";
-import { formatItineraryCode } from "@/lib/format";
+import { formatDays, formatItineraryCode } from "@/lib/format";
 
 const NO_PREFERENCE = "";
 
@@ -94,7 +94,7 @@ export function BookingDialog({ pkg, initialItineraryId, onBooked, onClose }: Bo
           { value: NO_PREFERENCE, label: "Sin preferencia" },
           ...pkg.itineraries.map(item => ({
             value: String(item.id),
-            label: `${formatItineraryCode(item.id)} · ${item.days.length === 1 ? "1 día" : `${item.days.length} días`} · guía ${item.guide_name}`,
+            label: `${formatItineraryCode(item.id)} · ${formatDays(item.days.length)} · guía ${item.guide_name}`,
           })),
         ]}
         value={preferred}

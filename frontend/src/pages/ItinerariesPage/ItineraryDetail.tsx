@@ -22,7 +22,7 @@ import { ApiError } from "@/lib/api/client";
 import { useItineraries, useItinerary, useReviewItinerary } from "@/lib/api/itineraries";
 import type { ItineraryDay, ItineraryDetail as Detail, PackageHistoryItem, ReviewDecision } from "@/lib/api/itineraries";
 import type { Detour } from "@/lib/attraction";
-import { formatDate, formatItineraryCode } from "@/lib/format";
+import { formatDate, formatDays, formatItineraryCode } from "@/lib/format";
 import { availableTime, dayLabel, exportItinerary, itineraryStatus, proportionText, reviewQueue, toCriteria } from "@/lib/itinerary";
 import { AlternativesDialog } from "./AlternativesDialog";
 
@@ -130,7 +130,7 @@ export function ItineraryDetail({ id }: { id: number }) {
     <>
       <PageHeader
         title={`${code} · ${data.package_name}`}
-        subtitle={`Generado por ${data.guide_name} · ${formatDate(data.creation_date)} · ${data.days.length} días · ${data.activity_count} actividades`}
+        subtitle={`Generado por ${data.guide_name} · ${formatDate(data.creation_date)} · ${formatDays(data.days.length)} · ${data.activity_count} actividades`}
         breadcrumbs={breadcrumbs}
         status={<StatusPill status={itineraryStatus(data)} />}
         actions={

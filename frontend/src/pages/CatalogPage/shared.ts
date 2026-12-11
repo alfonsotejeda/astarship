@@ -1,5 +1,6 @@
 import type { Status } from "@/components/StatusPill/StatusPill";
 import type { Booking, BookingStatus } from "@/lib/api/bookings";
+import { formatDays } from "@/lib/format";
 
 // How a package stands for the tourist; cancelled ones can simply be picked again
 export const BOOKING_PILL: Partial<Record<BookingStatus, { status: Status; label: string }>> = {
@@ -18,6 +19,6 @@ export function canBook(booking: Booking | undefined) {
 }
 
 export function daysText(min: number, max: number) {
-  if (min === max) return min === 1 ? "1 día" : `${min} días`;
+  if (min === max) return formatDays(min);
   return `${min}–${max} días`;
 }

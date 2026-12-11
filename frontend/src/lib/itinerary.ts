@@ -12,7 +12,7 @@ import type {
   ItinerarySummary,
   ProportionType,
 } from "@/lib/api/itineraries";
-import { formatDuration, formatItineraryCode, formatShortDate, formatTime } from "@/lib/format";
+import { formatDays, formatDuration, formatItineraryCode, formatShortDate, formatTime } from "@/lib/format";
 import { exportPdf } from "@/lib/pdf";
 
 type TypeLabel = { code: string; label: string };
@@ -107,7 +107,7 @@ export function exportItinerary(itinerary: ItineraryDetail, types: TypeLabel[]) 
 
   exportPdf({
     title: `Itinerario ${formatItineraryCode(itinerary.id)} · ${itinerary.package_name}`,
-    filter: `${itinerary.days.length} días · ${itinerary.activity_count} actividades`,
+    filter: `${formatDays(itinerary.days.length)} · ${itinerary.activity_count} actividades`,
     columns: ["Día", "Hora", "Actividad", "Lugar", "Tipo", "Esfuerzo", "Duración"],
     rows: itinerary.days.flatMap(day =>
       day.stops.map(stop => [

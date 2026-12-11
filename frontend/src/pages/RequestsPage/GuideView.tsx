@@ -17,7 +17,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useItineraries } from "@/lib/api/itineraries";
 import { useModificationRequests, useUpdateModificationRequest } from "@/lib/api/requests";
 import type { ModificationRequest } from "@/lib/api/requests";
-import { formatItineraryCode } from "@/lib/format";
+import { formatDays, formatItineraryCode } from "@/lib/format";
 import { isOpen, REQUEST_STATUS, toCard } from "./shared";
 
 type GuideTab = "open" | "closed";
@@ -293,7 +293,7 @@ function ResultForm({ request, onClose, onSaved }: ResultFormProps) {
             { value: NEW_ITINERARY, label: "Generar uno nuevo" },
             ...replacements.map(item => ({
               value: String(item.id),
-              label: `${formatItineraryCode(item.id)} · aprobado · ${item.days === 1 ? "1 día" : `${item.days} días`}`,
+              label: `${formatItineraryCode(item.id)} · aprobado · ${formatDays(item.days)}`,
             })),
           ]}
           value={shownReplacement}

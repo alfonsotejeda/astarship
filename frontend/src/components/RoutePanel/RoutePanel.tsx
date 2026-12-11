@@ -21,7 +21,12 @@ export function RoutePanel({ days, subtitle, onUnavailable }: RoutePanelProps) {
   return (
     <Panel
       title="Orden de recorrido"
-      subtitle={subtitle ?? `Misma escala en los ${days.length} días: ${maxEffort} puntos de esfuerzo.`}
+      subtitle={
+        subtitle ??
+        (days.length === 1
+          ? `${maxEffort} puntos de esfuerzo.`
+          : `Misma escala en los ${days.length} días: ${maxEffort} puntos de esfuerzo.`)
+      }
     >
       <Tabs
         label="Días"

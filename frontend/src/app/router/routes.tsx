@@ -42,6 +42,9 @@ export const router = createBrowserRouter([
       only(ALL_ROLES, [
         { path: "/attractions", element: <AttractionsPage /> },
         { path: "/attractions/:id", element: <AttractionsPage /> },
+      ]),
+      // The same roles the reports API lets through
+      only(["admin", "guide", "manager"], [
         { path: "/reports", element: <Navigate to="/reports/rc1" replace /> },
         { path: "/reports/:rc", element: <ReportsPage /> },
       ]),

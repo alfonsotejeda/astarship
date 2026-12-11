@@ -21,7 +21,7 @@ import { useCatalogPackage } from "@/lib/api/catalog";
 import type { CatalogItinerary, CatalogPackageDetail } from "@/lib/api/catalog";
 import { ApiError } from "@/lib/api/client";
 import { attractionPoint, attractionsText } from "@/lib/attraction";
-import { formatDate, formatItineraryCode } from "@/lib/format";
+import { formatDate, formatDays, formatItineraryCode } from "@/lib/format";
 import { maxDayEffort, toStops } from "@/lib/itinerary";
 import { BookingDialog } from "./BookingDialog";
 import { BOOKING_PILL, bookingFor, canBook, daysText } from "./shared";
@@ -114,7 +114,7 @@ function DetailContent({ pkg, booking, bookingsLoaded }: DetailContentProps) {
                     label="Itinerarios del paquete"
                     items={pkg.itineraries.map(item => ({
                       key: String(item.id),
-                      label: `${formatItineraryCode(item.id)} · ${item.days.length === 1 ? "1 día" : `${item.days.length} días`}`,
+                      label: `${formatItineraryCode(item.id)} · ${formatDays(item.days.length)}`,
                     }))}
                     value={String(itinerary.id)}
                     onChange={setItineraryId}
@@ -231,7 +231,7 @@ function ItinerarySummary({ itinerary }: { itinerary: CatalogItinerary }) {
       <div className="catalog__fact">
         <dt className="catalog__eyebrow">Actividades</dt>
         <dd>
-          {itinerary.activity_count} en {itinerary.days.length === 1 ? "1 día" : `${itinerary.days.length} días`}
+          {itinerary.activity_count} en {formatDays(itinerary.days.length)}
         </dd>
       </div>
       <div className="catalog__fact">
