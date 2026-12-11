@@ -1,6 +1,6 @@
 """Itinerary schema."""
 
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
@@ -169,5 +169,11 @@ class ItineraryPlan(BaseModel):
     criteria: list[BalanceCriterion]
 
 
-class ItineraryGeneratedRead(ItineraryRead, ItineraryPlan):
-    """Saved generated itinerary with its planned activities and balance criteria."""
+class ItineraryGenerated(ItineraryDetail):
+    """An itinerary just generated and saved, as its detail shows it, and when it was made.
+
+    The generator screen shows the same detail the itinerary will have afterwards, so the
+    guide reviews exactly what they submit.
+    """
+
+    generated_at: datetime

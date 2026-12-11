@@ -1,5 +1,7 @@
 """Itinerary routes."""
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -13,7 +15,7 @@ from app.models.user.user import User, UserRole
 from app.schemas.itinerary import (
     ItineraryDetail,
     ItineraryGenerate,
-    ItineraryGeneratedRead,
+    ItineraryGenerated,
     ItineraryPlan,
     ItineraryRead,
     ItinerarySummary,
@@ -141,18 +143,17 @@ def preview_itinerary(
     return _plan_itinerary(db, user, data)
 
 
-@router.post("", response_model=ItineraryGeneratedRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=ItineraryGenerated, status_code=status.HTTP_201_CREATED)
 def create_itinerary(
     data: ItineraryGenerate,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> ItineraryGeneratedRead:
-    """Generate an itinerary as the calling guide and save it as pending with its parameters."""
+) -> ItineraryGenerated:
+    """Generate an itinerary as the calling guide, save it as pending and return its detail."""
     plan = _plan_itinerary(db, user, data)
     itinerary = generator_service.save_itinerary(db, data, user.id, plan)
-    return ItineraryGeneratedRead(
-        **ItineraryRead.model_validate(itinerary).model_dump(), **plan.model_dump()
-    )
+    detail = itinerary_read.get_detail(db, itinerary, user)
+    return ItineraryGenerated(**detail.model_dump(), generated_at=datetime.now(UTC))
 
 
 @router.patch(
