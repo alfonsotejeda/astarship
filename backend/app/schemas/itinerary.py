@@ -65,8 +65,62 @@ class ItineraryDay(BaseModel):
     stops: list[ItineraryStop]
 
 
+# What the viewer may do with an itinerary: a guide with CanValidate validates it (RN-07),
+# the operations manager approves or rejects it
+ReviewAction = Literal["validate", "approve"]
+
+
+class EffortCounts(BaseModel):
+    """How many activities of the itinerary have low (1), medium (2) and high (3) effort."""
+
+    low: int = 0
+    medium: int = 0
+    high: int = 0
+
+
+class BalanceCriterion(BaseModel):
+    """Balance criterion of an itinerary: what was asked, what was got and if it holds.
+
+    `subject` is the activity type code of a `type_proportion` and the category of a
+    `category_coverage` (its id in the generator, its name in the itinerary detail).
+    """
+
+    key: Literal["activity_count", "type_proportion", "category_coverage"]
+    subject: str | None = None
+    target: int
+    actual: int
+    met: bool
+
+
+class ItinerarySummary(ItineraryRead):
+    """A row of the itinerary list, as the user who asks sees it."""
+
+    package_name: str
+    guide_name: str
+    # True once the itinerary has been assigned to a tourist, whatever their progress
+    assigned: bool
+    is_mine: bool
+    review: ReviewAction | None
+    # How many days the stops take: the highest day number, 0 without stops
+    days: int
+    effort: EffortCounts
+    proportion_types: list[ProportionTypeParam]
+    criteria_met: int
+    criteria_total: int
+
+
+class PackageHistoryItem(BaseModel):
+    """Another itinerary of the same package, with the observations of its last review."""
+
+    itinerary_id: int
+    date: date
+    status: ItineraryStatus
+    assigned: bool
+    observations: str | None
+
+
 class ItineraryDetail(ItineraryRead):
-    """An itinerary with what its detail screen shows: names, parameters and stops by day."""
+    """An itinerary with what its detail screen shows, as the user who asks sees it."""
 
     package_name: str
     package_categories: list[str]
@@ -74,8 +128,11 @@ class ItineraryDetail(ItineraryRead):
     is_mine: bool
     # True once the itinerary has been assigned to a tourist, whatever their progress
     assigned: bool
+    review: ReviewAction | None
     proportion_types: list[ProportionTypeParam]
     days: list[ItineraryDay]
+    criteria: list[BalanceCriterion]
+    history: list[PackageHistoryItem]
 
 
 class ItineraryGenerate(BaseModel):
@@ -103,16 +160,6 @@ class ItineraryGenerate(BaseModel):
         if self.days > self.activity_count:
             raise ValueError("days must not exceed activity_count")
         return self
-
-
-class BalanceCriterion(BaseModel):
-    """Balance criterion of a generated itinerary: what was asked, what was got and if it holds."""
-
-    key: Literal["activity_count", "type_proportion", "category_coverage"]
-    subject: str | None = None
-    target: int
-    actual: int
-    met: bool
 
 
 class ItineraryPlan(BaseModel):

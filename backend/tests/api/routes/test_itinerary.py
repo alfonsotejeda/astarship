@@ -345,6 +345,44 @@ def test_get_itinerary_returns_its_header_as_seen_by_who_asks(client, as_user, g
     ]
 
 
+def test_list_itineraries_returns_the_rows_of_the_list_screen(client, as_user, generate, guide_id):
+    created = generate().json()
+
+    with as_user(guide_id):
+        [row] = client.get("/api/itineraries").json()
+
+    assert (row["id"], row["package_name"], row["guide_name"]) == (created["id"], "Andes", "Gil")
+    assert (row["is_mine"], row["assigned"], row["review"]) == (True, False, None)
+    # Two days; Hike is high (5), Museum medium (2), Tasting and Concert low (1)
+    assert row["days"] == 2
+    assert row["effort"] == {"low": 2, "medium": 1, "high": 1}
+    met = sum(criterion["met"] for criterion in created["criteria"])
+    assert (row["criteria_met"], row["criteria_total"]) == (met, len(created["criteria"]))
+
+
+def test_get_itinerary_checks_the_criteria_the_generator_reported(client, generate, categories):
+    created = generate().json()
+    names = {str(category_id): name for name, category_id in categories.items()}
+
+    body = client.get(f"/api/itineraries/{created['id']}").json()
+
+    # The same check, with the categories named instead of numbered; the detail sorts the types
+    expected = [
+        {**criterion, "subject": names[criterion["subject"]]}
+        if criterion["key"] == "category_coverage"
+        else criterion
+        for criterion in created["criteria"]
+    ]
+
+    def by_subject(criteria):
+        return sorted(
+            criteria, key=lambda criterion: (criterion["key"], criterion["subject"] or "")
+        )
+
+    assert by_subject(body["criteria"]) == by_subject(expected)
+    assert body["history"] == []
+
+
 def test_get_itinerary_returns_404_when_missing(client):
     response = client.get("/api/itineraries/999")
 
@@ -441,9 +479,7 @@ def test_review_queue_of_a_guide_without_can_validate_is_empty(
     assert response.json() == []
 
 
-def test_review_queue_of_a_manager_lists_validated_itineraries(
-    client, as_user, create_itinerary
-):
+def test_review_queue_of_a_manager_lists_validated_itineraries(client, as_user, create_itinerary):
     create_itinerary()
     validated_id = create_itinerary(status=ItineraryStatus.VALIDATED)
     manager_id = client.post(
