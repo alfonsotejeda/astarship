@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -18,6 +18,13 @@ class ActivityValidation(Base):
     """Review of an activity by an admin, used to prevent duplicated activities."""
 
     __tablename__ = "activity_validations"
+    __table_args__ = (
+        CheckConstraint(
+            "(result <> 'rejected') OR "
+            "(observations IS NOT NULL AND trim(observations) <> '')",
+            name="ck_activity_validations_observations_required_when_rejected",
+        ),
+    )
 
     activity_id: Mapped[int] = mapped_column(
         ForeignKey("activities.id", ondelete="CASCADE"), primary_key=True
