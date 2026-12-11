@@ -19,13 +19,12 @@ class AssignmentCreate(BaseModel):
 class AssignmentAssign(BaseModel):
     """Payload of POST /itineraries/{itinerary_id}/assignments: assign it to several tourists.
 
-    The frontend also sends ``start_date``; the assignment model has no column
-    for it yet, so it is ignored here until a migration adds it.
+    ``start_date`` is the first day of the trip, stored as the assignment date: the
+    tourist's "today" screen and trip dates count from it. It defaults to today.
     """
 
-    model_config = {"extra": "ignore"}
-
     user_ids: list[int] = Field(min_length=1)
+    start_date: date = Field(default_factory=date.today)
 
 
 class AssignmentAssigned(BaseModel):

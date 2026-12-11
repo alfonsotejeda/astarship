@@ -105,14 +105,16 @@ def assign_itinerary(
     for tourist_id in data.user_ids:
         _ensure_tourist_exists(db, tourist_id)
         if (
-            assignment_service.get_assignment(db, itinerary_id, tourist_id, date.today())
+            assignment_service.get_assignment(db, itinerary_id, tourist_id, data.start_date)
             is not None
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT, detail="Itinerary already assigned to tourist"
             )
         try:
-            assignment_service.assign_itinerary(db, itinerary, tourist_id, admin.id)
+            assignment_service.assign_itinerary(
+                db, itinerary, tourist_id, admin.id, data.start_date
+            )
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
         assigned.append(tourist_id)

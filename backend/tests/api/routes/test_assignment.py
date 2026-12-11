@@ -1,10 +1,11 @@
 """Tests for the assignment routes."""
 
-from datetime import date
+from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
 
+from app.models.assignment import Assignment
 from app.models.booking import Booking
 from app.models.package import Package
 from app.models.status import BookingStatus, ItineraryStatus, ReviewStatus
@@ -421,6 +422,45 @@ def test_assign_itinerary_enrols_a_tourist_without_booking(
     assert booking is not None
     assert booking.status is BookingStatus.ASSIGNED
     assert booking.itinerary_id == itinerary_id
+
+
+def test_assign_itinerary_starts_on_the_chosen_date(
+    client, db_session, itinerary_owners, create_itinerary, as_user
+):
+    """The trip starts on the date the admin picks, not on the day they assign it."""
+    itinerary_id = create_itinerary()
+    _approve_package(db_session, itinerary_owners["package_id"])
+    tourist_id = _create_tourist(client)
+    admin_id = _create_admin(client)
+    start = date.today() + timedelta(days=7)
+
+    with as_user(admin_id):
+        response = client.post(
+            f"/api/itineraries/{itinerary_id}/assignments",
+            json={"user_ids": [tourist_id], "start_date": start.isoformat()},
+        )
+
+    assert response.status_code == 201
+    assert db_session.get(Assignment, (itinerary_id, tourist_id, start)) is not None
+    assert db_session.get(Assignment, (itinerary_id, tourist_id, date.today())) is None
+
+
+def test_assign_itinerary_without_start_date_starts_today(
+    client, db_session, itinerary_owners, create_itinerary, as_user
+):
+    """Without a start date the trip starts on the day of the assignment."""
+    itinerary_id = create_itinerary()
+    _approve_package(db_session, itinerary_owners["package_id"])
+    tourist_id = _create_tourist(client)
+    admin_id = _create_admin(client)
+
+    with as_user(admin_id):
+        response = client.post(
+            f"/api/itineraries/{itinerary_id}/assignments", json={"user_ids": [tourist_id]}
+        )
+
+    assert response.status_code == 201
+    assert db_session.get(Assignment, (itinerary_id, tourist_id, date.today())) is not None
 
 
 def test_assign_second_itinerary_of_the_same_package_returns_409(

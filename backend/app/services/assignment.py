@@ -55,9 +55,9 @@ def create_assignment(
 
 
 def assign_itinerary(
-    db: Session, itinerary: Itinerary, tourist_id: int, admin_id: int
+    db: Session, itinerary: Itinerary, tourist_id: int, admin_id: int, start_date: date
 ) -> Assignment:
-    """Assign an itinerary to a tourist and resolve their booking of the package.
+    """Assign an itinerary to a tourist from `start_date` and resolve their booking.
 
     The booking is what the frontend lists, so assigning an itinerary must leave
     it in ``assigned`` with the itinerary stamped and resolved today. A tourist
@@ -80,7 +80,9 @@ def assign_itinerary(
     if booking is not None and booking.status is BookingStatus.ASSIGNED:
         raise ValueError("El turista ya tiene un itinerario de este paquete.")
 
-    assignment = _new_assignment(itinerary.id, tourist_id, AssignmentCreate(admin_id=admin_id))
+    assignment = _new_assignment(
+        itinerary.id, tourist_id, AssignmentCreate(admin_id=admin_id, assignment_date=start_date)
+    )
     if booking is None:
         db.add(
             Booking(
