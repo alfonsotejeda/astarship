@@ -16,6 +16,7 @@ from app.schemas.itinerary import (
     ItineraryGeneratedRead,
     ItineraryPlan,
     ItineraryRead,
+    ItinerarySummary,
     ItineraryUpdate,
 )
 from app.services import activity as activity_service
@@ -23,6 +24,7 @@ from app.services import activity_type as activity_type_service
 from app.services import category as category_service
 from app.services import itinerary as itinerary_service
 from app.services import itinerary_generator as generator_service
+from app.services import itinerary_read
 
 router = APIRouter(prefix="/itineraries", tags=["itineraries"])
 
@@ -73,12 +75,18 @@ def _plan_itinerary(db: Session, user: User, data: ItineraryGenerate) -> Itinera
         ) from exc
 
 
-@router.get("", response_model=list[ItineraryRead])
+@router.get("", response_model=list[ItinerarySummary])
 def list_itineraries(
-    status: ItineraryStatus | None = None, db: Session = Depends(get_db)
-) -> list[ItineraryRead]:
-    """List all itineraries, optionally filtered by status."""
-    return itinerary_service.list_itineraries(db, status)
+    status: ItineraryStatus | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[ItinerarySummary]:
+    """List all itineraries, optionally filtered by status, as rows of the list screen.
+
+    Everyone sees every itinerary; `is_mine` and `review` depend on who asks.
+    """
+    itineraries = itinerary_service.list_itineraries(db, status)
+    return itinerary_read.read_itineraries(db, itineraries, user)
 
 
 @router.get("/review-queue", response_model=list[ItineraryRead])
@@ -109,7 +117,7 @@ def submit_itinerary(
         itinerary = itinerary_service.submit_itinerary(db, itinerary)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    return itinerary_service.get_detail(db, itinerary, user.id)
+    return itinerary_read.get_detail(db, itinerary, user)
 
 
 @router.get("/{itinerary_id}", response_model=ItineraryDetail)
@@ -118,9 +126,9 @@ def get_itinerary(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ItineraryDetail:
-    """Get an itinerary with what its detail screen shows; `is_mine` depends on who asks."""
+    """Get an itinerary as its detail screen shows it; `is_mine` and `review` depend on who asks."""
     itinerary = _get_itinerary_or_404(db, itinerary_id)
-    return itinerary_service.get_detail(db, itinerary, user.id)
+    return itinerary_read.get_detail(db, itinerary, user)
 
 
 @router.post("/generate", response_model=ItineraryPlan)

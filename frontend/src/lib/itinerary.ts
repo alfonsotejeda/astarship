@@ -1,6 +1,7 @@
+import type { Criterion } from "@/components/CriteriaCheck/CriteriaCheck";
 import type { RouteStop } from "@/components/RouteTimeline/RouteTimeline";
 import type { AssignmentStatus, ReviewStatus } from "@/components/StatusPill/StatusPill";
-import { EFFORT_LABEL } from "@/lib/activity";
+import { EFFORT_LABEL, typeLabel } from "@/lib/activity";
 import { toActivityType, toEffortLevel } from "@/lib/api/activities";
 import type {
   CriterionKey,
@@ -28,7 +29,6 @@ export const CRITERION_LABEL: Record<CriterionKey, string> = {
   type_proportion: "Proporción por tipo",
   category_coverage: "Cobertura de categorías",
   activity_count: "Total de actividades",
-  late_high_effort: "Esfuerzo alto al final del día",
 };
 
 // «Asignado» is derived: an approved itinerary with an assignment
@@ -40,8 +40,18 @@ export function proportionText(proportion: ProportionType[]) {
   return `${proportion.map(item => item.value).join(" / ")} %`;
 }
 
-export function toCriteria(criteria: ItineraryCriterion[]) {
-  return criteria.map(criterion => ({ ...criterion, label: CRITERION_LABEL[criterion.key] }));
+// One row per criterion: a proportion names its type, a coverage its category
+export function toCriteria(criteria: ItineraryCriterion[]): Criterion[] {
+  return criteria.map(({ key, subject, target, actual, met }) => {
+    const what = key === "type_proportion" ? typeLabel(subject) || subject : subject;
+    return {
+      label: what ? `${CRITERION_LABEL[key]} · ${what}` : CRITERION_LABEL[key],
+      // A coverage asks for a minimum; the rest, for an exact number
+      target: key === "category_coverage" ? `${target} o más` : String(target),
+      actual: String(actual),
+      ok: met,
+    };
+  });
 }
 
 export function toStops(day: ItineraryDay): RouteStop[] {
@@ -142,35 +152,29 @@ export function listStatus(item: ItinerarySummary): ListStatus {
   return item.assigned ? "assigned" : item.status;
 }
 
-// Unknown until the API checks the criteria of each itinerary (#337, phase 2)
-// The list doesn't return it yet (#337, phase 2): an itinerary is yours if you generated it
-export function isMine(item: ItinerarySummary, userId: number) {
-  return item.is_mine ?? item.guide_id === userId;
-}
-
+// Every criterion holds; there is always at least one, the activity count
 export function isBalanced(item: ItinerarySummary) {
-  return item.criteria_total !== undefined && item.criteria_met === item.criteria_total;
+  return item.criteria_met === item.criteria_total;
 }
 
 export function packageOptions(items: ItinerarySummary[], allLabel: string) {
-  const packages = new Map(items.map(item => [String(item.package_id), item.package_name ?? `Paquete ${item.package_id}`]));
+  const packages = new Map(items.map(item => [String(item.package_id), item.package_name]));
   return [{ value: "", label: allLabel }, ...[...packages].map(([value, label]) => ({ value, label }))];
 }
 
 export function guideOptions(items: ItinerarySummary[]) {
-  const guides = new Map(items.map(item => [String(item.guide_id), item.guide_name ?? `Guía ${item.guide_id}`]));
+  const guides = new Map(items.map(item => [String(item.guide_id), item.guide_name]));
   return [{ value: "", label: "Todos" }, ...[...guides].map(([value, label]) => ({ value, label }))];
 }
 
 export function matchesSearch(item: ItinerarySummary, query: string) {
-  const text = `${formatItineraryCode(item.id)} ${item.package_name ?? ""} ${item.guide_name ?? ""}`.toLowerCase();
+  const text = `${formatItineraryCode(item.id)} ${item.package_name} ${item.guide_name}`.toLowerCase();
   return text.includes(query.trim().toLowerCase());
 }
 
-// What the current user can review, oldest submission first
+// What the current user can review, oldest submission first; the API says what that is
 export function reviewQueue(items: ItinerarySummary[]) {
   return items
-    // Without `review` the API hasn't said what the user can do with it: not in the queue
     .filter(item => item.review != null)
     .sort((a, b) => (a.submitted_date ?? "").localeCompare(b.submitted_date ?? "") || a.id - b.id);
 }

@@ -1,7 +1,9 @@
 """Automatic itinerary generator (RF-13 to RF-16)."""
 
 from collections import Counter
+from collections.abc import Iterable
 from datetime import date, time
+from typing import Protocol
 
 from sqlalchemy.orm import Session
 
@@ -14,6 +16,20 @@ from app.schemas.itinerary import BalanceCriterion, ItineraryGenerate, Itinerary
 from app.schemas.itinerary_composition import PlannedActivity
 
 
+class TypeShare(Protocol):
+    """A percentage of activities of one type, as requested or as stored."""
+
+    activity_type_code: str
+    value: int
+
+
+class CategoryShare(Protocol):
+    """A percentage of activities of one category, as requested or as stored."""
+
+    category_id: int
+    value: int
+
+
 def _quota(value: int, activity_count: int) -> int:
     """Return how many of the activities a percentage stands for, rounding halves up."""
     return (value * activity_count + 50) // 100
@@ -21,19 +37,33 @@ def _quota(value: int, activity_count: int) -> int:
 
 def type_targets(data: ItineraryGenerate) -> dict[str, int]:
     """Return how many activities each requested activity type should have."""
-    return {
-        proportion.activity_type_code: _quota(proportion.value, data.activity_count)
-        for proportion in data.proportion_types
-    }
+    return type_quotas(data.proportion_types, data.activity_count)
 
 
 def category_targets(data: ItineraryGenerate) -> dict[int, int]:
     """Return the minimum activities of each requested category; a positive share covers it."""
+    return category_quotas(data.proportion_categories, data.activity_count)
+
+
+def type_quotas(proportions: Iterable[TypeShare], activity_count: int) -> dict[str, int]:
+    """Return how many activities each activity type should have, from its percentage.
+
+    Takes the request's proportions or the ones stored with the itinerary alike, so a saved
+    itinerary can be checked again against what its guide asked for.
+    """
+    return {
+        proportion.activity_type_code: _quota(proportion.value, activity_count)
+        for proportion in proportions
+    }
+
+
+def category_quotas(proportions: Iterable[CategoryShare], activity_count: int) -> dict[int, int]:
+    """Return the minimum activities of each category; a positive share covers it."""
     return {
         proportion.category_id: max(
-            _quota(proportion.value, data.activity_count), 1 if proportion.value else 0
+            _quota(proportion.value, activity_count), 1 if proportion.value else 0
         )
-        for proportion in data.proportion_categories
+        for proportion in proportions
     }
 
 

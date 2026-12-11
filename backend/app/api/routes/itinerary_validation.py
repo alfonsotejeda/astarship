@@ -18,6 +18,7 @@ from app.schemas.itinerary_validation import (
 )
 from app.services import itinerary as itinerary_service
 from app.services import itinerary_approval as approval_service
+from app.services import itinerary_read
 from app.services import itinerary_validation as service
 
 router = APIRouter(
@@ -79,4 +80,4 @@ def review_itinerary(
             status_code=403, detail="Only guides and operations managers review itineraries"
         )
     itinerary = itinerary_service.get_itinerary(db, itinerary_id)
-    return itinerary_service.get_detail(db, itinerary, user.id)
+    return itinerary_read.get_detail(db, itinerary, user)

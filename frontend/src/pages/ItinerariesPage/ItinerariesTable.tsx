@@ -29,9 +29,6 @@ type ItinerariesTableProps = {
 
 const REVIEW_LABEL = { validate: "Validar", approve: "Revisar" };
 
-// What the list can't show until the API returns it (#337, phase 2)
-const MISSING = "—";
-
 // The guide's and the manager's lists share it
 export function ItinerariesTable({ items, title, allPackagesLabel }: ItinerariesTableProps) {
   const navigate = useNavigate();
@@ -66,14 +63,14 @@ export function ItinerariesTable({ items, title, allPackagesLabel }: Itineraries
     {
       key: "package_name",
       label: "Paquete",
-      render: item => item.package_name ?? MISSING,
+      render: item => item.package_name,
     },
     {
       key: "guide_name",
       label: "Creador",
       render: item => (
         <span className="itineraries__creator">
-          {item.guide_name ?? MISSING}
+          {item.guide_name}
           {item.is_mine && <Badge>Tú</Badge>}
         </span>
       ),
@@ -84,30 +81,26 @@ export function ItinerariesTable({ items, title, allPackagesLabel }: Itineraries
       render: item => <span className="itineraries__mono">{formatDate(item.creation_date)}</span>,
       exportValue: item => formatDate(item.creation_date),
     },
-    { key: "days", label: "Días", align: "right", render: item => item.days ?? MISSING },
+    { key: "days", label: "Días", align: "right" },
     { key: "activity_count", label: "Activ.", align: "right" },
     {
       key: "effort",
       label: "Esfuerzo B · M · A",
       sortable: false,
-      render: item => (item.effort ? <EffortSplit effort={item.effort} /> : MISSING),
-      exportValue: item => (item.effort ? `${item.effort.low} · ${item.effort.medium} · ${item.effort.high}` : MISSING),
+      render: item => <EffortSplit effort={item.effort} />,
+      exportValue: item => `${item.effort.low} · ${item.effort.medium} · ${item.effort.high}`,
     },
     {
       key: "balance",
       label: "Equilibrio",
       align: "right",
-      render: item =>
-        item.criteria_total === undefined ? (
-          MISSING
-        ) : (
-          <span className={isBalanced(item) ? "itineraries__balance" : "itineraries__balance itineraries__balance--bad"}>
-            {item.criteria_met} de {item.criteria_total}
-          </span>
-        ),
-      // Unknown balances sort last
-      sortValue: item => (item.criteria_total ? (item.criteria_met ?? 0) / item.criteria_total : undefined),
-      exportValue: item => (item.criteria_total === undefined ? MISSING : `${item.criteria_met} de ${item.criteria_total}`),
+      render: item => (
+        <span className={isBalanced(item) ? "itineraries__balance" : "itineraries__balance itineraries__balance--bad"}>
+          {item.criteria_met} de {item.criteria_total}
+        </span>
+      ),
+      sortValue: item => item.criteria_met / item.criteria_total,
+      exportValue: item => `${item.criteria_met} de ${item.criteria_total}`,
     },
     {
       key: "status",
