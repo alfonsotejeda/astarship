@@ -130,7 +130,10 @@ def test_create_composition_returns_409_when_activity_is_rejected(
         json={"name": "Ana", "role": "admin", "email": "ana@example.com", "password": "x"},
     ).json()["id"]
     with as_user(admin_id):
-        client.post(f"/api/activities/{activity_id}/validations", json={"result": "rejected"})
+        client.post(
+            f"/api/activities/{activity_id}/validations",
+            json={"result": "rejected", "observations": "Incomplete activity"},
+        )
 
     response = client.post(
         f"/api/itineraries/{itinerary_id}/activities/{activity_id}", json=COMPOSITION

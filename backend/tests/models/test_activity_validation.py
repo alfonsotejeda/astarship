@@ -43,11 +43,76 @@ def test_date_is_a_timezone_aware_timestamp():
     assert ActivityValidation.__table__.c.validation_date.type.timezone
 
 
-def test_result_is_required_and_observations_are_optional():
+def test_result_is_required_and_observations_are_nullable():
     columns = ActivityValidation.__table__.c
 
     assert not columns.result.nullable
     assert columns.observations.nullable
+
+
+def test_rejected_without_observations_is_rejected(db_session, insert_activity):
+    activity, admin = _add_participants(db_session, insert_activity)
+    db_session.add(
+        ActivityValidation(
+            activity_id=activity.id,
+            admin_id=admin.id,
+            result=ValidationResult.REJECTED,
+            observations=None,
+        )
+    )
+
+    with pytest.raises(IntegrityError):
+        db_session.flush()
+    db_session.rollback()
+
+
+@pytest.mark.parametrize("observations", ["", "   "])
+def test_rejected_with_blank_observations_is_rejected(
+    db_session, insert_activity, observations
+):
+    activity, admin = _add_participants(db_session, insert_activity)
+    db_session.add(
+        ActivityValidation(
+            activity_id=activity.id,
+            admin_id=admin.id,
+            result=ValidationResult.REJECTED,
+            observations=observations,
+        )
+    )
+
+    with pytest.raises(IntegrityError):
+        db_session.flush()
+    db_session.rollback()
+
+
+def test_rejected_with_observations_is_stored(db_session, insert_activity):
+    activity, admin = _add_participants(db_session, insert_activity)
+    validation = ActivityValidation(
+        activity_id=activity.id,
+        admin_id=admin.id,
+        result=ValidationResult.REJECTED,
+        observations="No meeting point",
+    )
+    db_session.add(validation)
+
+    db_session.flush()
+
+    assert validation.observations == "No meeting point"
+
+
+def test_approved_without_observations_is_stored(db_session, insert_activity):
+    activity, admin = _add_participants(db_session, insert_activity)
+    validation = ActivityValidation(
+        activity_id=activity.id,
+        admin_id=admin.id,
+        result=ValidationResult.APPROVED,
+        observations=None,
+    )
+    db_session.add(validation)
+
+    db_session.flush()
+
+    assert validation.observations is None
 
 
 def test_date_defaults_to_now(db_session, insert_activity):
@@ -71,6 +136,7 @@ def test_same_pair_can_validate_at_different_moments(db_session, insert_activity
             admin_id=admin.id,
             validation_date=first + timedelta(days=days),
             result=ValidationResult.REJECTED,
+            observations="Duplicate",
         )
         for days in range(2)
     )
