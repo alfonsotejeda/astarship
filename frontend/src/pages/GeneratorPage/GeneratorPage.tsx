@@ -27,7 +27,16 @@ import type { GeneratedItinerary, GenerateItineraryRequest } from "@/lib/api/iti
 import { usePackages } from "@/lib/api/packages";
 import type { Package } from "@/lib/api/packages";
 import { formatDate, formatDays, formatItineraryCode, formatTime, isToday } from "@/lib/format";
-import { initialForm, loadDraft, MAX_TOTAL, MIN_TOTAL, saveDraft, toTypeOptions, validate } from "@/lib/generator";
+import {
+  initialForm,
+  loadDraft,
+  MAX_TOTAL,
+  MIN_TOTAL,
+  outsidePackage,
+  saveDraft,
+  toTypeOptions,
+  validate,
+} from "@/lib/generator";
 import type { FormValidity, GeneratorForm, TypeOption } from "@/lib/generator";
 import { exportItinerary, itineraryStatus, toCriteria } from "@/lib/itinerary";
 import "./GeneratorPage.css";
@@ -117,8 +126,7 @@ function Generator({ packages, categories, types }: GeneratorProps) {
   const submit = useSubmitItinerary();
 
   const pkg = packages.find(item => item.id === form.packageId) ?? packages[0];
-  const inPackage = (activity: Activity) =>
-    pkg.categories.some(category => category.id === activity.category_id);
+  const inPackage = (activity: Activity) => outsidePackage(pkg, activity) === null;
 
   const candidates = activities.data ?? [];
   const candidateIds = form.candidateIds ?? candidates.filter(inPackage).map(activity => activity.id);
@@ -194,7 +202,7 @@ function Generator({ packages, categories, types }: GeneratorProps) {
             candidateIds={candidateIds}
             categories={categories}
             types={types}
-            inPackage={inPackage}
+            outside={(activity, category) => outsidePackage(pkg, activity, category)}
             onChange={ids => update({ candidateIds: ids })}
           />
         </div>
@@ -341,7 +349,7 @@ type CandidatesPanelProps = {
   candidateIds: number[];
   categories: Category[];
   types: TypeOption[];
-  inPackage: (activity: Activity) => boolean;
+  outside: (activity: Activity, category?: string) => string | null;
   onChange: (candidateIds: number[]) => void;
 };
 
@@ -350,7 +358,7 @@ function matches(activity: Activity, query: string, type: string) {
   return text.includes(query.trim().toLowerCase()) && (!type || activity.activity_type_code === type);
 }
 
-function CandidatesPanel({ activities, candidateIds, categories, types, inPackage, onChange }: CandidatesPanelProps) {
+function CandidatesPanel({ activities, candidateIds, categories, types, outside, onChange }: CandidatesPanelProps) {
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
 
@@ -451,9 +459,7 @@ function CandidatesPanel({ activities, candidateIds, categories, types, inPackag
             activity={toRowActivity(activity, category)}
             selected={candidateIds.includes(activity.id)}
             onSelectChange={isSelected => toggle(activity.id, isSelected)}
-            warning={
-              inPackage(activity) ? undefined : `${category ?? "Su categoría"} no está entre las categorías del paquete`
-            }
+            warning={outside(activity, category) ?? undefined}
           />
         );
       })}

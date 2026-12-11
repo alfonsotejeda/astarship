@@ -27,6 +27,8 @@ export interface Package {
   id: number;
   name: string;
   destination: string;
+  // The city of the destination, picked from the list; null for a destination typed by hand
+  city_id: number | null;
   status: ReviewStatus;
   creation_date: string;
   admin_id: number;
@@ -47,6 +49,8 @@ export interface Package {
 export interface PackageForm {
   name: string;
   destination: string;
+  // When set, the API gives the destination the city's name
+  city_id?: number;
   category_ids: number[];
 }
 

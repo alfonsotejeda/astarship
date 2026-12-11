@@ -19,7 +19,7 @@ import { Panel } from "@/components/Panel/Panel";
 import { LoadError, LoadingPanel } from "@/components/QueryStatus/QueryStatus";
 import { StatusPill } from "@/components/StatusPill/StatusPill";
 import { Toast } from "@/components/Toast/Toast";
-import { useCategories } from "@/lib/api/catalogs";
+import { useCategories, useCities } from "@/lib/api/catalogs";
 import type { Category } from "@/lib/api/catalogs";
 import { usePackages, useSavePackage, useValidatePackage } from "@/lib/api/packages";
 import type { Package, PackageForm, PackageValidationResult } from "@/lib/api/packages";
@@ -55,6 +55,13 @@ function defaultSelection(packages: Package[], role: Role): Selection {
 
 function pendingTitle(count: number) {
   return count === 1 ? "1 paquete pendiente de validar" : `${count} paquetes pendientes de validar`;
+}
+
+const TYPED = "typed";
+
+function initialCity(pkg: Package | null) {
+  if (pkg?.city_id != null) return String(pkg.city_id);
+  return pkg?.destination ? TYPED : "";
 }
 
 function sameCategories(a: number[], b: number[]) {
@@ -411,7 +418,9 @@ function PackageDrawer({
 }: PackageDrawerProps) {
   const initialCategories = pkg?.categories.map(category => category.id) ?? [];
   const [name, setName] = useState(pkg?.name ?? "");
-  const [destination, setDestination] = useState(pkg?.destination ?? "");
+  // A city id, or TYPED for a destination written by hand before there were cities
+  const [city, setCity] = useState(initialCity(pkg));
+  const cities = useCities();
   const [categoryIds, setCategoryIds] = useState(initialCategories);
   const [observations, setObservations] = useState("");
   const [showErrors, setShowErrors] = useState(false);
@@ -425,11 +434,13 @@ function PackageDrawer({
   const pill = STATUS_PILL[pkg?.status ?? "pending"];
 
   function save() {
-    if (!name.trim() || !destination.trim()) {
+    const picked = cities.data?.find(item => String(item.id) === city);
+    if (!name.trim() || (!picked && city !== TYPED)) {
       setShowErrors(true);
       return;
     }
-    onSave({ name: name.trim(), destination: destination.trim(), category_ids: categoryIds });
+    const destination = picked ? { destination: picked.name, city_id: picked.id } : { destination: pkg!.destination };
+    onSave({ name: name.trim(), ...destination, category_ids: categoryIds });
   }
 
   function reject() {
@@ -505,10 +516,16 @@ function PackageDrawer({
         id="package-destination"
         label="Destino"
         required
-        value={destination}
+        hint="Se elige de la lista de ciudades, para que el generador ofrezca las actividades de esa ciudad."
+        options={[
+          { value: "", label: cities.isPending ? "Cargando ciudades…" : "Elige una ciudad" },
+          ...(cities.data ?? []).map(item => ({ value: String(item.id), label: item.name })),
+          ...(initialCity(pkg) === TYPED ? [{ value: TYPED, label: `${pkg!.destination} (escrito a mano)` }] : []),
+        ]}
+        value={city}
         disabled={!canEdit}
-        error={showErrors && !destination.trim() ? "Escribe el destino del paquete." : undefined}
-        onChange={event => setDestination(event.target.value)}
+        error={showErrors && !city ? "Elige la ciudad del paquete." : undefined}
+        onChange={event => setCity(event.target.value)}
       />
 
       <div className="packages__group">

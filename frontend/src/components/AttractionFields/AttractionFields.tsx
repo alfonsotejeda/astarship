@@ -1,6 +1,7 @@
 import { AttractionMap } from "@/components/AttractionMap/AttractionMap";
 import type { MapPoint } from "@/components/AttractionMap/AttractionMap";
 import { Field } from "@/components/Field/Field";
+import { useCities } from "@/lib/api/catalogs";
 import { draftErrors, draftPosition } from "@/lib/attraction";
 import type { AttractionDraft } from "@/lib/attraction";
 import "./AttractionFields.css";
@@ -19,6 +20,11 @@ type AttractionFieldsProps = {
 export function AttractionFields({ idPrefix, value, onChange, showErrors, disabled = false, nearby = [] }: AttractionFieldsProps) {
   const errors: Partial<ReturnType<typeof draftErrors>> = showErrors ? draftErrors(value) : {};
   const position = draftPosition(value);
+  const cities = useCities();
+  const cityOptions = [
+    { value: "", label: cities.isPending ? "Cargando ciudades…" : "Elige una ciudad" },
+    ...(cities.data ?? []).map(city => ({ value: String(city.id), label: city.name })),
+  ];
 
   function pick({ lat, lng }: { lat: number; lng: number }) {
     onChange({ ...value, latitude: lat.toFixed(5), longitude: lng.toFixed(5) });
@@ -46,6 +52,17 @@ export function AttractionFields({ idPrefix, value, onChange, showErrors, disabl
         onChange={(event) =>
           onChange({ ...value, address: event.target.value })
         }
+      />
+      <Field
+        id={`${idPrefix}-city`}
+        label="Ciudad"
+        required
+        hint="El generador ofrece a cada paquete las actividades de su ciudad."
+        options={cityOptions}
+        value={value.city}
+        disabled={disabled}
+        error={errors.city}
+        onChange={(event) => onChange({ ...value, city: event.target.value })}
       />
 
       <div className="attraction-fields__location">

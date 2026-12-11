@@ -4,7 +4,7 @@ import type { Attraction, AttractionAlternative, AttractionRoute } from "@/lib/a
 import { chooseAlternatives, finishMinutes, routePoints } from "./attraction";
 
 function attraction(id: number, name: string): Attraction {
-  return { id, name, address: "", latitude: 23 + id / 100, longitude: -82 - id / 100, activity_count: 1 };
+  return { id, name, address: "", latitude: 23 + id / 100, longitude: -82 - id / 100, city_id: null, activity_count: 1 };
 }
 
 const attractions = [attraction(1, "Museo"), attraction(2, "Plaza"), attraction(3, "Galería")];
