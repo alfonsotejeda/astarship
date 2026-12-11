@@ -26,7 +26,7 @@ import { useGenerateItinerary, useSubmitItinerary } from "@/lib/api/itineraries"
 import type { GeneratedItinerary, GenerateItineraryRequest } from "@/lib/api/itineraries";
 import { usePackages } from "@/lib/api/packages";
 import type { Package } from "@/lib/api/packages";
-import { formatDate, formatItineraryCode, formatTime, isToday } from "@/lib/format";
+import { formatDate, formatDays, formatItineraryCode, formatTime, isToday } from "@/lib/format";
 import { initialForm, loadDraft, MAX_TOTAL, MIN_TOTAL, saveDraft, toTypeOptions, validate } from "@/lib/generator";
 import type { FormValidity, GeneratorForm, TypeOption } from "@/lib/generator";
 import { exportItinerary, itineraryStatus, toCriteria } from "@/lib/itinerary";
@@ -543,7 +543,7 @@ function ResultSection({ itinerary, types, submitting, onSubmit }: ResultSection
             <StatusPill status={itineraryStatus(itinerary)} />
           </div>
           <p className="generator__muted">
-            {itinerary.package_name} · {itinerary.days.length} días · {itinerary.activity_count} actividades · generado{" "}
+            {itinerary.package_name} · {formatDays(itinerary.days.length)} · {itinerary.activity_count} actividades · generado{" "}
             {generatedOn} a las {formatTime(itinerary.generated_at)}
           </p>
         </div>

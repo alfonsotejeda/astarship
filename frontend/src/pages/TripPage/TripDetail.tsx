@@ -14,7 +14,7 @@ import { useAttractions } from "@/lib/api/attractions";
 import { ApiError } from "@/lib/api/client";
 import { useMyAssignment } from "@/lib/api/trips";
 import type { AssignmentDetail } from "@/lib/api/trips";
-import { formatDateRange, formatItineraryCode } from "@/lib/format";
+import { formatDateRange, formatDays, formatItineraryCode } from "@/lib/format";
 import { ASSIGNMENT_STATUS, dayTabLabel, exportTrip, toTripStops } from "@/lib/trip";
 import { DaySummary, TripActions } from "./shared";
 
@@ -90,7 +90,7 @@ function DetailContent({ assignment, breadcrumbs }: DetailContentProps) {
       <div className="trip__stack">
         <Panel
           title="Recorrido"
-          subtitle={`${assignment.days === 1 ? "1 día" : `${assignment.days} días`} · ${assignment.activity_count} actividades`}
+          subtitle={`${formatDays(assignment.days)} · ${assignment.activity_count} actividades`}
         >
           {shownDay ? (
             <>

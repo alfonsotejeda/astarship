@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/PageHeader/PageHeader";
 import { LoadError, LoadingPanel } from "@/components/QueryStatus/QueryStatus";
 import { Tabs } from "@/components/Tabs/Tabs";
 import { useItineraries } from "@/lib/api/itineraries";
+import { usePackages } from "@/lib/api/packages";
 import { ItinerariesTable } from "./ItinerariesTable";
 
 type GuideTab = "all" | "mine" | "others";
@@ -22,6 +23,9 @@ export function GuideList() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const itineraries = useItineraries();
+  // Only a guide allowed to generate in some package (RN-02) gets the button
+  const generable = usePackages("generate_itinerary");
+  const canGenerate = (generable.data?.length ?? 0) > 0;
   const tab = toTab(searchParams.get("tab"));
 
   const header = (
@@ -29,9 +33,11 @@ export function GuideList() {
       title="Itinerarios"
       subtitle="Los tuyos y los de otros guías; los de otros los ves en solo lectura."
       actions={
-        <Button variant="primary" icon="sparkles" onClick={() => navigate("/itineraries/new")}>
-          Generar itinerario
-        </Button>
+        canGenerate && (
+          <Button variant="primary" icon="sparkles" onClick={() => navigate("/itineraries/new")}>
+            Generar itinerario
+          </Button>
+        )
       }
     />
   );

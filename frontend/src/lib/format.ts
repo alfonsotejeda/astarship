@@ -11,6 +11,10 @@ function toDate(value: Date | string): Date {
   return new Date(value);
 }
 
+export function formatDays(count: number): string {
+  return count === 1 ? "1 día" : `${count} días`;
+}
+
 export function formatDate(value: Date | string): string {
   const date = toDate(value);
   return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;

@@ -236,7 +236,7 @@ describe("lib/itinerary", () => {
 
     expect(exportPdf).toHaveBeenCalledWith({
       title: "Itinerario IT-0012 · Andes",
-      filter: "1 días · 2 actividades",
+      filter: "1 día · 2 actividades",
       columns: ["Día", "Hora", "Actividad", "Lugar", "Tipo", "Esfuerzo", "Duración"],
       rows: [
         ["Día 1 · 14 oct", "09:00", "Museo", "Centro", "Visita", "Bajo", "1 h 30 min"],

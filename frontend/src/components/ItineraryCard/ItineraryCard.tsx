@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { StatusPill } from "@/components/StatusPill/StatusPill";
 import type { AssignmentStatus, ReviewStatus } from "@/components/StatusPill/StatusPill";
+import { formatDays } from "@/lib/format";
 import { EffortSplit } from "./EffortSplit";
 import type { EffortCount } from "./EffortSplit";
 import "./ItineraryCard.css";
@@ -59,7 +60,7 @@ export function ItineraryCard({ itinerary, selected = false, onClick, actions, c
       <div className="itinerary-card__meta">
         {itinerary.creator && <span>{itinerary.creator}</span>}
         {itinerary.date && <span className="itinerary-card__mono">{itinerary.date}</span>}
-        {itinerary.days !== undefined && <span>{itinerary.days === 1 ? "1 día" : `${itinerary.days} días`}</span>}
+        {itinerary.days !== undefined && <span>{formatDays(itinerary.days)}</span>}
         {itinerary.activities !== undefined && <span>{itinerary.activities} actividades</span>}
       </div>
 
