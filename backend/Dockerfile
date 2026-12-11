@@ -14,6 +14,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY app ./app
 COPY alembic.ini ./
 COPY migrations ./migrations
+# The deployed start command runs scripts/seed_catalog.py (see its docstring)
+COPY scripts ./scripts
 
 ENV PATH="/srv/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1

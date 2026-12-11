@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60
     bcrypt_rounds: int = 12
     error_webhook_url: str | None = None
+    # Admin that scripts/seed_catalog.py creates on a new deployment, if both are set
+    seed_admin_name: str = "Administración Astarship"
+    seed_admin_email: str | None = None
+    seed_admin_password: str | None = None
 
 
 @lru_cache
