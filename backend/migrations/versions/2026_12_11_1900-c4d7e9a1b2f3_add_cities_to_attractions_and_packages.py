@@ -10,7 +10,7 @@ Existing rows are linked only when it is certain:
 Everything else stays without a city. No city is created from text.
 
 Revision ID: c4d7e9a1b2f3
-Revises: ed37cfcbb143
+Revises: b7c1e2f3a4d5
 Create Date: 2026-12-11 19:00:00.000000
 
 """
@@ -21,7 +21,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "c4d7e9a1b2f3"
-down_revision: Union[str, Sequence[str], None] = "ed37cfcbb143"
+down_revision: Union[str, Sequence[str], None] = "b7c1e2f3a4d5"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
