@@ -32,6 +32,21 @@ def get_current_user(
     return user
 
 
+def get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Return the user of the bearer token, or None when there is no valid token.
+
+    For routes open to anyone that do more for some roles; an expired token left in the
+    browser counts as no token instead of failing the request.
+    """
+    if credentials is None:
+        return None
+    user_id = decode_access_token(credentials.credentials)
+    return db.get(User, user_id) if user_id is not None else None
+
+
 def require_role(*roles: UserRole) -> Callable[..., User]:
     """Return a dependency that lets through only users whose subtype is one of the roles."""
 

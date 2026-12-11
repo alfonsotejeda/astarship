@@ -3,10 +3,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.deps.auth import get_current_user, require_admin
+from app.api.deps.auth import get_current_user, get_optional_user, require_admin
 from app.api.deps.rules import forbid_acting_for_others
 from app.db.session import get_db
-from app.models.user.user import User
+from app.models.user.user import User, UserRole
 from app.schemas.user import UserCreate, UserRead, UserUpdate
 from app.services import activity_validation as activity_validation_service
 from app.services import travel_group as travel_group_service
@@ -36,8 +36,27 @@ def get_user(user_id: int, db: Session = Depends(get_db)) -> UserRead:
 
 
 @router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-def create_user(data: UserCreate, db: Session = Depends(get_db)) -> UserRead:
-    """Create a new user with the subtype given by its role; public so users can sign up."""
+def create_user(
+    data: UserCreate,
+    caller: User | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+) -> UserRead:
+    """Create a user with the subtype of its role.
+
+    Anyone can sign up as a tourist; every other role is created by an admin.
+    """
+    if data.role != UserRole.TOURIST:
+        if caller is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Only an admin can create users with this role",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        if caller.role != UserRole.ADMIN:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an admin can create users with this role",
+            )
     if user_service.get_user_by_email(db, data.email) is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Email already registered"
