@@ -39,7 +39,7 @@ def test_create_validation_returns_the_reviewed_activity(client, as_user, insert
     assert body["last_validation"]["observations"] == "Not a duplicate"
 
 
-def test_create_validation_observations_are_optional(client, as_user, insert_activity):
+def test_approval_observations_are_optional(client, as_user, insert_activity):
     activity_id = insert_activity().id
     admin_id = _create_admin(client)
 
@@ -47,6 +47,20 @@ def test_create_validation_observations_are_optional(client, as_user, insert_act
 
     assert response.status_code == 201
     assert response.json()["last_validation"]["observations"] is None
+
+
+@pytest.mark.parametrize("observations", [None, "", "   "])
+def test_rejecting_without_observations_returns_422(
+    client, as_user, insert_activity, observations
+):
+    activity_id = insert_activity().id
+    admin_id = _create_admin(client)
+    fields = {} if observations is None else {"observations": observations}
+
+    response = _validate(client, as_user, activity_id, admin_id, "rejected", **fields)
+
+    assert response.status_code == 422
+    assert client.get(f"/api/activities/{activity_id}").json()["status"] == "pending"
 
 
 def test_validation_is_recorded_for_the_logged_in_admin(client, as_user, insert_activity):
@@ -96,7 +110,8 @@ def test_create_validation_returns_409_when_activity_is_not_pending(
 ):
     activity_id = insert_activity().id
     admin_id = _create_admin(client)
-    _validate(client, as_user, activity_id, admin_id, first)
+    fields = {"observations": "Duplicate"} if first == "rejected" else {}
+    _validate(client, as_user, activity_id, admin_id, first, **fields)
 
     response = _validate(client, as_user, activity_id, admin_id, "approved")
 
@@ -163,7 +178,7 @@ def test_list_validations_returns_empty_list_for_a_new_activity(client, insert_a
 def test_list_validations_returns_the_most_recent_first(client, as_user, insert_activity):
     activity = insert_activity()
     admin_id = _create_admin(client)
-    _validate(client, as_user, activity.id, admin_id, "rejected")
+    _validate(client, as_user, activity.id, admin_id, "rejected", observations="Duplicate")
     _correct(client, as_user, activity)
     _validate(client, as_user, activity.id, admin_id, "approved")
 
@@ -178,7 +193,7 @@ def test_list_validations_only_returns_those_of_the_activity(client, as_user, in
     second = insert_activity("Museum").id
     admin_id = _create_admin(client)
     _validate(client, as_user, first, admin_id)
-    _validate(client, as_user, second, admin_id, "rejected")
+    _validate(client, as_user, second, admin_id, "rejected", observations="Duplicate")
 
     response = client.get(f"/api/activities/{first}/validations")
 
