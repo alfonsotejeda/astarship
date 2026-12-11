@@ -31,6 +31,7 @@ Dates are relative to the day the seed runs: the tourist's trip starts that day,
 
 from datetime import UTC, date, datetime, time, timedelta
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -132,11 +133,11 @@ def _seed(db: Session) -> None:
     )
 
     # --- Catalog: types, categories, attractions and activities ---------------------------
-    visit = ActivityType(code="visita", name="Visita")
-    workshop = ActivityType(code="taller", name="Taller")
-    culture = Category(name="Cultura")
-    food = Category(name="Gastronomía")
-    db.add_all([visit, workshop, culture, food])
+    # The base catalog comes from the migrations; created here only if they were skipped
+    visit = _activity_type(db, "visita", "Visita")
+    workshop = _activity_type(db, "taller", "Taller")
+    culture = _category(db, "Cultura")
+    food = _category(db, "Gastronomía")
 
     museum = _attraction("Museo de la Ciudad", "Plaza de Armas, La Habana Vieja", meters_north=0)
     square = _attraction("Plaza de Armas", "Calle Tacón, La Habana Vieja", meters_north=1100)
@@ -409,6 +410,23 @@ def _user(db: Session, name: str, email: str) -> User:
     db.add(user)
     db.flush()
     return user
+
+
+def _activity_type(db: Session, code: str, name: str) -> ActivityType:
+    found = db.get(ActivityType, code)
+    if found is None:
+        found = ActivityType(code=code, name=name)
+        db.add(found)
+    return found
+
+
+def _category(db: Session, name: str) -> Category:
+    found = db.scalars(select(Category).where(Category.name == name)).one_or_none()
+    if found is None:
+        found = Category(name=name)
+        db.add(found)
+        db.flush()
+    return found
 
 
 def _attraction(name: str, address: str, meters_north: float) -> Attraction:
