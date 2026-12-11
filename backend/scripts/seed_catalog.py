@@ -223,7 +223,10 @@ HAVANA = City(
             "Calle Obispo 557 esquina a Monserrate, La Habana Vieja, La Habana",
             23.137317,
             -82.357324,
-            [Plan("Daiquirí en El Floridita", "Gastronomía", "visita", LOW, 45)],
+            [
+                Plan("Daiquirí en El Floridita", "Gastronomía", "visita", LOW, 45),
+                Plan("Ruta de Hemingway por La Habana Vieja", "Historia", "excursion", MEDIUM, 150),
+            ],
         ),
         Place(
             "La Bodeguita del Medio",
@@ -317,7 +320,16 @@ TRINIDAD = City(
             "Calle Rubén Martínez Villena 90, Trinidad",
             21.806171,
             -79.985379,
-            [Plan("Canchánchara con música en vivo", "Gastronomía", "visita", LOW, 45)],
+            [
+                Plan("Canchánchara con música en vivo", "Gastronomía", "visita", LOW, 45),
+                Plan(
+                    "Taller de canchánchara: miel, limón y aguardiente",
+                    "Gastronomía",
+                    "taller",
+                    LOW,
+                    45,
+                ),
+            ],
         ),
         Place(
             "Playa Ancón",

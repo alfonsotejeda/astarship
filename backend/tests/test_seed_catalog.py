@@ -1,5 +1,6 @@
 """Tests for the starting catalog of Cuba that the deployment seeds."""
 
+from collections import Counter
 from math import asin, cos, radians, sin, sqrt
 
 import pytest
@@ -64,12 +65,14 @@ def test_every_place_lies_near_its_city(city):
 
 @pytest.mark.parametrize("city", CITIES, ids=lambda city: city.destination)
 def test_every_city_can_fill_a_balanced_itinerary(city):
-    """Each package covers categories with activities, and offers the three activity types."""
+    """Each package can meet the generator's default balance with activities of its city."""
     plans = [plan for place in city.places for plan in place.activities]
     for category in city.categories:
         assert any(plan.category == category for plan in plans), category
     covered = [plan for plan in plans if plan.category in city.categories]
-    assert {plan.activity_type for plan in covered} == {"visita", "excursion", "taller"}
+    # The generator's defaults: 8 activities, 40 % visits, 35 % excursions, 25 % workshops
+    counts = Counter(plan.activity_type for plan in covered)
+    assert counts["visita"] >= 3 and counts["excursion"] >= 3 and counts["taller"] >= 2, counts
 
 
 def test_seed_creates_the_catalog_owned_by_the_first_admin(db_session, admin_user):
