@@ -1,6 +1,6 @@
 """Tests for the itinerary routes."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -207,8 +207,6 @@ def test_create_itinerary_saves_it_pending_with_its_parameters(
     assert body["activity_count"] == 4
     assert body["package_id"] == payload["package_id"]
     assert body["guide_id"] == guide_id
-    assert body["compositions"] == _expected_compositions(activities)
-    assert all(criterion["met"] for criterion in body["criteria"])
     url = f"/api/itineraries/{body['id']}"
     types = client.get(f"{url}/proportion-types").json()
     assert sorted((p["activity_type_code"], p["value"]) for p in types) == [
@@ -310,7 +308,31 @@ def test_list_itineraries_includes_created_itinerary(client, create_itinerary):
     assert any(i["activity_count"] == 2 for i in response.json())
 
 
+def test_create_itinerary_returns_its_detail_as_the_guide_sees_it(
+    client, as_user, generate, guide_id
+):
+    """The generator screen shows the same detail the itinerary has afterwards."""
+    created = generate().json()
+
+    with as_user(guide_id):
+        detail = client.get(f"/api/itineraries/{created['id']}").json()
+
+    generated_at = created.pop("generated_at")
+    assert datetime.fromisoformat(generated_at).date() == datetime.now(UTC).date()
+    assert created == detail
+    assert (created["is_mine"], created["status"], created["submitted_date"]) == (
+        True,
+        "pending",
+        None,
+    )
+    assert all(criterion["met"] for criterion in created["criteria"])
+
+
 def test_get_itinerary_returns_the_generated_stops_by_day(client, generate):
+    planned = sorted(
+        (c["day"], c["order"], c["activity_id"], c["start_time"])
+        for c in generate("/api/itineraries/generate").json()["compositions"]
+    )
     created = generate().json()
 
     response = client.get(f"/api/itineraries/{created['id']}")
@@ -323,9 +345,6 @@ def test_get_itinerary_returns_the_generated_stops_by_day(client, generate):
         for day in body["days"]
         for stop in day["stops"]
     ]
-    planned = sorted(
-        (c["day"], c["order"], c["activity_id"], c["start_time"]) for c in created["compositions"]
-    )
     assert returned == planned
 
 
@@ -361,6 +380,7 @@ def test_list_itineraries_returns_the_rows_of_the_list_screen(client, as_user, g
 
 
 def test_get_itinerary_checks_the_criteria_the_generator_reported(client, generate, categories):
+    reported = generate("/api/itineraries/generate").json()["criteria"]
     created = generate().json()
     names = {str(category_id): name for name, category_id in categories.items()}
 
@@ -371,7 +391,7 @@ def test_get_itinerary_checks_the_criteria_the_generator_reported(client, genera
         {**criterion, "subject": names[criterion["subject"]]}
         if criterion["key"] == "category_coverage"
         else criterion
-        for criterion in created["criteria"]
+        for criterion in reported
     ]
 
     def by_subject(criteria):

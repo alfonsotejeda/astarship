@@ -23,8 +23,9 @@ function typesText(row: Rc1Row) {
   return row.proportion_types.map(item => `${item.activity_type_name} ${item.value}`).join(" · ");
 }
 
+// The generator asks for each category to be covered, so only its name means something
 function categoriesText(row: Rc1Row) {
-  return row.proportion_categories.map(item => `${item.category_name} ${item.value}`).join(" · ");
+  return row.proportion_categories.map(item => item.category_name).join(" · ");
 }
 
 function rangeText({ date_from, date_to }: Rc1Filters) {
@@ -63,7 +64,7 @@ const COLUMNS: Column<Rc1Row>[] = [
   { key: "activity_count", label: "Total", align: "right" },
   {
     key: "proportion_categories",
-    label: "Categorías (%)",
+    label: "Categorías cubiertas",
     render: row => categoriesText(row) || <span className="reports__muted">—</span>,
     sortValue: row => row.proportion_categories.length,
     exportValue: categoriesText,

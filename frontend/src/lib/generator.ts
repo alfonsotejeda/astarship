@@ -22,7 +22,6 @@ export type GeneratorForm = {
   total: number;
   proportion: Proportion;
   categoryIds: number[];
-  avoidLateEffort: boolean;
   // null until the guide touches the list: the candidates in the package's categories
   candidateIds: number[] | null;
 };
@@ -34,7 +33,6 @@ export function initialForm(pkg: Package, base?: GeneratorForm): GeneratorForm {
     total: base?.total ?? DEFAULT_TOTAL,
     proportion: base?.proportion ?? DEFAULT_PROPORTION,
     categoryIds: pkg.categories.map(category => category.id),
-    avoidLateEffort: base?.avoidLateEffort ?? true,
     candidateIds: null,
   };
 }
