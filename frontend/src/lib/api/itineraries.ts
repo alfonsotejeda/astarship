@@ -74,12 +74,6 @@ export interface ItineraryCriterion {
   met: boolean;
 }
 
-export interface DiscardedActivity {
-  activity_id: number;
-  activity_name: string;
-  reason: string;
-}
-
 // Other itineraries of the same package, with their last review
 export interface PackageHistoryItem {
   itinerary_id: number;
@@ -110,11 +104,9 @@ export interface ItineraryDetail {
   history: PackageHistoryItem[];
 }
 
-// The generator's result, with what only the generation knows
+// The generator's result: the saved itinerary's detail and when it was generated
 export interface GeneratedItinerary extends ItineraryDetail {
   generated_at: string;
-  criteria: ItineraryCriterion[];
-  discarded: DiscardedActivity[];
 }
 
 export interface ItineraryReview {
@@ -131,8 +123,8 @@ export interface GenerateItineraryRequest {
   days: number;
   activity_count: number;
   proportion_types: ProportionType[];
-  category_ids: number[];
-  avoid_late_high_effort: boolean;
+  // Any positive share asks for at least one activity of the category
+  proportion_categories: { category_id: number; value: number }[];
   candidate_ids: number[];
 }
 
@@ -156,7 +148,7 @@ export function getMyReviews(days: number) {
 
 // Generates the itinerary and stores it as pending (#50, #51)
 export function generateItinerary(body: GenerateItineraryRequest) {
-  return request<GeneratedItinerary>("/itineraries/generate", "POST", body);
+  return request<GeneratedItinerary>("/itineraries", "POST", body);
 }
 
 export function submitItinerary(id: number) {

@@ -5,7 +5,6 @@ import { Alert } from "@/components/Alert/Alert";
 import type { Tone } from "@/components/Alert/tones";
 import { Badge } from "@/components/Badge/Badge";
 import { Button } from "@/components/Button/Button";
-import { Checkbox } from "@/components/Checkbox/Checkbox";
 import { ChipSelect } from "@/components/ChipSelect/ChipSelect";
 import { CriteriaCheck } from "@/components/CriteriaCheck/CriteriaCheck";
 import { EmptyState } from "@/components/EmptyState/EmptyState";
@@ -149,8 +148,8 @@ function Generator({ packages, categories, types }: GeneratorProps) {
       days: form.days,
       activity_count: form.total,
       proportion_types: types.map(type => ({ activity_type_code: type.code, value: form.proportion[type.key] })),
-      category_ids: form.categoryIds,
-      avoid_late_high_effort: form.avoidLateEffort,
+      // The backend has no "cover this category": 1 % already asks for at least one activity
+      proportion_categories: form.categoryIds.map(id => ({ category_id: id, value: 1 })),
       candidate_ids: candidateIds,
     });
   }
@@ -333,13 +332,6 @@ function ParamsPanel({ packages, pkg, form, valid, candidates, onChange, onPacka
             : "Marca al menos una categoría."}
         </span>
       </div>
-
-      <Checkbox
-        label="Evitar esfuerzo alto al final del día"
-        description="Ninguna actividad de esfuerzo alto después de las 17:00."
-        checked={form.avoidLateEffort}
-        onChange={event => onChange({ avoidLateEffort: event.target.checked })}
-      />
     </Panel>
   );
 }
@@ -580,16 +572,6 @@ function ResultSection({ itinerary, types, submitting, onSubmit }: ResultSection
           <Panel>
             <CriteriaCheck items={toCriteria(itinerary.criteria)} />
           </Panel>
-
-          {itinerary.discarded.length > 0 && (
-            <Panel title="Descartadas">
-              {itinerary.discarded.map(item => (
-                <p key={item.activity_id} className="generator__muted">
-                  {item.activity_name}: {item.reason}
-                </p>
-              ))}
-            </Panel>
-          )}
         </div>
       </div>
     </section>
