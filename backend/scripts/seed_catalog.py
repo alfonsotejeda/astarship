@@ -51,6 +51,7 @@ from app.models.activity import Activity
 from app.models.activity_type import ActivityType
 from app.models.attraction import Attraction
 from app.models.category import Category
+from app.models.city import City as CityRow
 from app.models.coverage import Coverage
 from app.models.package import Package
 from app.models.status import ReviewStatus
@@ -530,12 +531,14 @@ def _seed_catalog(db: Session, admin_id: int) -> None:
     categories = {name: _category(db, name) for name in sorted(names)}
 
     for city in CITIES:
+        city_id = _city(db, city.destination).id
         for place in city.places:
             attraction = Attraction(
                 name=place.name,
                 address=place.address,
                 latitude=place.latitude,
                 longitude=place.longitude,
+                city_id=city_id,
             )
             db.add(attraction)
             db.flush()
@@ -555,6 +558,7 @@ def _seed_catalog(db: Session, admin_id: int) -> None:
         package = Package(
             name=city.package,
             destination=city.destination,
+            city_id=city_id,
             admin_id=admin_id,
             status=ReviewStatus.APPROVED,
         )
@@ -565,6 +569,16 @@ def _seed_catalog(db: Session, admin_id: int) -> None:
             for name in city.categories
         )
     db.flush()
+
+
+def _city(db: Session, name: str) -> CityRow:
+    """The city comes from the migrations; created here only if it is missing."""
+    found = db.scalars(select(CityRow).where(CityRow.name == name)).first()
+    if found is None:
+        found = CityRow(name=name)
+        db.add(found)
+        db.flush()
+    return found
 
 
 def _category(db: Session, name: str) -> Category:

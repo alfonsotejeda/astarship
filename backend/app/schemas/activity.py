@@ -71,6 +71,8 @@ class ActivityRead(ORMSchema):
     guide_id: int
     attraction_id: int
     attraction_name: str = Field(validation_alias=AliasPath("attraction", "name"))
+    # The attraction's city, so the generator offers a package the activities of its city
+    city_id: int | None = Field(default=None, validation_alias=AliasPath("attraction", "city_id"))
     author_name: str = Field(validation_alias=AliasPath("guide", "user", "name"))
     uses: int = 0  # times in approved itineraries, still to be counted (RC-2, #56)
     last_validation: LastValidation | None = None

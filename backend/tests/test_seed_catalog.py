@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.security import verify_password
 from app.models.activity import Activity
 from app.models.attraction import Attraction
+from app.models.city import City
 from app.models.coverage import Coverage
 from app.models.package import Package
 from app.models.status import ReviewStatus
@@ -95,6 +96,15 @@ def test_seed_creates_the_catalog_owned_by_the_first_admin(db_session, admin_use
     guide = db_session.scalars(select(User).where(User.email == APP_GUIDE_EMAIL)).one()
     assert db_session.get(Guide, guide.id) is not None
     assert {activity.guide_id for activity in activities} == {guide.id}
+
+
+def test_seed_puts_attractions_and_packages_in_their_city(db_session, admin_user):
+    seed_catalog.seed(db_session)
+
+    for package in db_session.scalars(select(Package)):
+        assert db_session.get(City, package.city_id).name == package.destination
+    for attraction in db_session.scalars(select(Attraction)):
+        assert attraction.address.endswith(db_session.get(City, attraction.city_id).name)
 
 
 def test_seed_twice_changes_nothing(db_session, admin_user):

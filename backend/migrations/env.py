@@ -16,6 +16,7 @@ from app.models import (  # noqa: F401
     authorization,
     booking,
     category,
+    city,
     coverage,
     itinerary,
     itinerary_approval,

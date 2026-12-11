@@ -10,11 +10,18 @@ def test_table_name():
 def test_expected_columns():
     columns = {c.name for c in Attraction.__table__.columns}
 
-    assert columns == {"id", "name", "address", "latitude", "longitude"}
+    assert columns == {"id", "name", "address", "latitude", "longitude", "city_id"}
 
 
-def test_no_column_is_nullable():
-    assert not any(c.nullable for c in Attraction.__table__.columns)
+def test_only_the_city_is_nullable():
+    """Attractions registered before there were cities have none."""
+    assert {c.name for c in Attraction.__table__.columns if c.nullable} == {"city_id"}
+
+
+def test_city_id_references_cities():
+    (fk,) = Attraction.__table__.c.city_id.foreign_keys
+
+    assert fk.target_fullname == "cities.id"
 
 
 def test_activities_relationship_points_back_to_attraction():

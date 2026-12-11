@@ -22,7 +22,11 @@ class Package(Base):
     destination: Mapped[str] = mapped_column(String(255))
     creation_date: Mapped[date] = mapped_column(default=date.today)
     admin_id: Mapped[int] = mapped_column(ForeignKey("admins.id"))
-    
+    # The city of the destination, whose activities the generator offers first; null for a
+    # destination written by hand that matches no city. Its name is kept in `destination`.
+    city_id: Mapped[int | None] = mapped_column(
+        ForeignKey("cities.id", ondelete="RESTRICT", onupdate="CASCADE")
+    )
     status: Mapped[ReviewStatus] = mapped_column(
         status_enum(ReviewStatus), default=ReviewStatus.PENDING
     )
