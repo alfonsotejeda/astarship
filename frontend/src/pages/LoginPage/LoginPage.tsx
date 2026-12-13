@@ -305,6 +305,9 @@ export function LoginPage() {
           </p>
 
           <div className="login__demo">
+            <Button variant="ghost" icon="compass" onClick={() => navigate("/docs")}>
+              Documentación
+            </Button>
             <Button
               variant="ghost"
               icon="layers"
