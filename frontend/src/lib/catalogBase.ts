@@ -29,8 +29,13 @@ export function categoryErrorText(message: string) {
   if (message.includes("already exists")) return "Ya hay una categoría con ese nombre.";
   const uses = /still used by (.+)$/.exec(message);
   if (uses) {
-    const names = uses[1].split(", ").map(use => CATEGORY_USES[use] ?? use);
-    return `La usan ${listText(names)}: quítasela antes de borrarla.`;
+    const keys = uses[1].split(", ");
+    const names = listText(keys.map(use => CATEGORY_USES[use] ?? use));
+    // A generated itinerary stores every category of its package, and nothing removes them afterwards
+    if (keys.includes("itineraries")) {
+      return `La usan ${names}. Los itinerarios guardados la conservan, así que no se puede borrar; sí puedes renombrarla.`;
+    }
+    return `La usan ${names}: quítasela antes de borrarla.`;
   }
   return message;
 }

@@ -38,8 +38,14 @@ describe("categoryErrorText", () => {
     expect(categoryErrorText("Category is still used by packages")).toBe(
       "La usan paquetes: quítasela antes de borrarla.",
     );
+    expect(categoryErrorText("Category is still used by activities, packages")).toBe(
+      "La usan actividades y paquetes: quítasela antes de borrarla.",
+    );
+  });
+
+  it("does not ask to remove it from saved itineraries, which keep it", () => {
     expect(categoryErrorText("Category is still used by activities, packages, itineraries")).toBe(
-      "La usan actividades, paquetes y itinerarios: quítasela antes de borrarla.",
+      "La usan actividades, paquetes y itinerarios. Los itinerarios guardados la conservan, así que no se puede borrar; sí puedes renombrarla.",
     );
   });
 
