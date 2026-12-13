@@ -73,6 +73,47 @@ class UserUpdate(BaseModel):
     tourist: TouristUpdate | None = None
 
 
+class AdminRoleChange(BaseModel):
+    """Make a user an admin."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal[UserRole.ADMIN]
+
+
+class GuideRoleChange(BaseModel):
+    """Make a user a guide; a guide needs a specialty."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal[UserRole.GUIDE]
+    specialty: str = Field(min_length=1)
+
+
+class OperationsManagerRoleChange(BaseModel):
+    """Make a user an operations manager."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal[UserRole.OPERATIONS_MANAGER]
+
+
+class TouristRoleChange(BaseModel):
+    """Make a user a tourist; a tourist needs an age."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal[UserRole.TOURIST]
+    age: int = Field(ge=0, le=120)
+
+
+# The new role and the fields its subtype needs; name, email and password never change here
+RoleChange = Annotated[
+    AdminRoleChange | GuideRoleChange | OperationsManagerRoleChange | TouristRoleChange,
+    Field(discriminator="role"),
+]
+
+
 class GuideRead(ORMSchema):
     """Guide fields returned by the API."""
 

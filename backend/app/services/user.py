@@ -1,15 +1,24 @@
 """User service."""
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.security import hash_password
+from app.db.base import Base
 from app.models.user.admin import Admin
 from app.models.user.guide import Guide
 from app.models.user.operations_manager import OperationsManager
 from app.models.user.tourist import Tourist
 from app.models.user.user import User, UserRole
-from app.schemas.user import UserCreate, UserUpdate
+from app.schemas.user import RoleChange, UserCreate, UserUpdate
+
+# The subtype row each role is stored in
+SUBTYPE_MODELS = {
+    UserRole.ADMIN: Admin,
+    UserRole.GUIDE: Guide,
+    UserRole.OPERATIONS_MANAGER: OperationsManager,
+    UserRole.TOURIST: Tourist,
+}
 
 
 def list_users(db: Session) -> list[User]:
@@ -56,14 +65,6 @@ def create_user(db: Session, data: UserCreate) -> User:
         password_hash=hash_password(data.password),
     )
     subtype_values = data.model_dump(exclude={"name", "email", "password", "role"})
-
-    SUBTYPE_MODELS = {
-        UserRole.ADMIN: Admin,
-        UserRole.GUIDE: Guide,
-        UserRole.OPERATIONS_MANAGER: OperationsManager,
-        UserRole.TOURIST: Tourist,
-    }
-
     setattr(user, data.role.value, SUBTYPE_MODELS[data.role](**subtype_values))
     db.add(user)
     db.commit()
@@ -108,3 +109,32 @@ def delete_user(db: Session, user: User) -> None:
     """Delete a user and its subtype row."""
     db.delete(user)
     db.commit()
+
+
+def role_dependencies(db: Session, user: User) -> list[str]:
+    """Return the tables with rows that hang from the user's current subtype row.
+
+    Every foreign key to that row counts, found in the metadata so a new table is covered
+    too: removing the row would delete those rows (CASCADE) or fail (RESTRICT).
+    """
+    subtype_table = SUBTYPE_MODELS[user.role].__table__
+    found = set()
+    for table in Base.metadata.sorted_tables:
+        for foreign_key in table.foreign_keys:
+            if foreign_key.column.table is not subtype_table or table.name in found:
+                continue
+            if db.scalar(select(exists().where(foreign_key.parent == user.id))):
+                found.add(table.name)
+    return sorted(found)
+
+
+def change_role(db: Session, user: User, data: RoleChange) -> User:
+    """Swap the user's subtype row for the one of the new role; id, email and password stay."""
+    subtype_values = data.model_dump(exclude={"role"})
+    # Removing it from the relationship deletes the row (delete-orphan)
+    setattr(user, user.role.value, None)
+    db.flush()
+    setattr(user, data.role.value, SUBTYPE_MODELS[data.role](**subtype_values))
+    db.commit()
+    db.refresh(user)
+    return user
