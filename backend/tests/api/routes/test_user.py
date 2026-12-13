@@ -1,5 +1,12 @@
 """Tests for the user routes."""
 
+import pytest
+from sqlalchemy import select
+
+from app.core.security import create_access_token
+from app.models.user.admin import Admin
+from app.models.user.user import User
+
 
 def test_create_user_returns_201(client):
     response = client.post(
@@ -225,3 +232,78 @@ def test_delete_guide_with_activities_returns_409(client, as_user):
 
     assert response.status_code == 409
     assert client.get(f"/api/users/{guide['id']}").status_code == 200
+
+
+# Sign-up: anyone can create a tourist, only an admin the other roles
+
+
+def _tourist(email: str = "lia@example.com") -> dict:
+    return {"name": "Lía", "role": "tourist", "email": email, "password": "x", "age": 25}
+
+
+def _guide(email: str = "gil@example.com") -> dict:
+    return {
+        "name": "Gil",
+        "role": "guide",
+        "email": email,
+        "password": "x",
+        "specialty": "Historia",
+    }
+
+
+def test_anyone_can_sign_up_as_a_tourist(anonymous_client):
+    response = anonymous_client.post("/api/users", json=_tourist())
+
+    assert response.status_code == 201
+    assert response.json()["role"] == "tourist"
+
+
+def test_an_expired_token_does_not_stop_a_tourist_sign_up(anonymous_client):
+    response = anonymous_client.post(
+        "/api/users", json=_tourist(), headers={"Authorization": "Bearer not-a-valid-token"}
+    )
+
+    assert response.status_code == 201
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        _guide(),
+        {"name": "Ada", "role": "admin", "email": "ada@example.com", "password": "x"},
+        {"name": "Ana", "role": "operations_manager", "email": "ana@example.com", "password": "x"},
+    ],
+    ids=["guide", "admin", "operations_manager"],
+)
+def test_signing_up_with_another_role_needs_a_login(anonymous_client, db_session, payload):
+    response = anonymous_client.post("/api/users", json=payload)
+
+    assert response.status_code == 401
+    assert db_session.scalar(select(User).where(User.email == payload["email"])) is None
+
+
+def test_only_an_admin_creates_users_of_another_role(client, as_user):
+    tourist_id = client.post("/api/users", json=_tourist()).json()["id"]
+
+    with as_user(tourist_id):
+        response = client.post(
+            "/api/users",
+            json={"name": "Eve", "role": "admin", "email": "eve@example.com", "password": "x"},
+        )
+
+    assert response.status_code == 403
+
+
+def test_an_admin_token_creates_a_guide(anonymous_client, db_session):
+    admin = User(name="Ada", email="ada@example.com", password_hash="", admin=Admin())
+    db_session.add(admin)
+    db_session.commit()
+
+    response = anonymous_client.post(
+        "/api/users",
+        json=_guide(),
+        headers={"Authorization": f"Bearer {create_access_token(admin.id)}"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["role"] == "guide"

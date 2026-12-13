@@ -2,23 +2,15 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/auth/AuthContext";
-import { HOME_BY_ROLE, ROLE_LABEL } from "@/app/providers/auth/roles";
+import { HOME_BY_ROLE } from "@/app/providers/auth/roles";
 import { Alert } from "@/components/Alert/Alert";
 import { Button } from "@/components/Button/Button";
 import { Checkbox } from "@/components/Checkbox/Checkbox";
 import { Field } from "@/components/Field/Field";
 import Particles from "@/components/Particles/Particles";
 import { createAccount, signIn } from "@/lib/api/auth";
-import type { BackendRole, RegisterRequest } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import "./LoginPage.css";
-
-const REGISTER_ROLE_OPTIONS = [
-  { value: "tourist", label: ROLE_LABEL.tourist },
-  { value: "guide", label: ROLE_LABEL.guide },
-  { value: "operations_manager", label: ROLE_LABEL.manager },
-  { value: "admin", label: ROLE_LABEL.admin },
-];
 
 type AuthMode = "login" | "register";
 
@@ -54,7 +46,6 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [registerRole, setRegisterRole] = useState<BackendRole>("tourist");
   const isRegister = mode === "register";
 
   if (user) return <Navigate to={HOME_BY_ROLE[user.role]} replace />;
@@ -86,22 +77,13 @@ export function LoginPage() {
         return;
       }
 
+      // Signing up always makes a tourist; an admin creates the other roles
       const name = String(data.get("name") ?? "").trim();
-      const base = { name, email, password };
-      const payload: RegisterRequest =
-        registerRole === "tourist"
-          ? { ...base, role: "tourist", age: Number(data.get("age")) }
-          : registerRole === "guide"
-            ? {
-                ...base,
-                role: "guide",
-                specialty: String(data.get("specialty") ?? "").trim(),
-              }
-            : { ...base, role: registerRole };
+      const age = Number(data.get("age"));
 
       setSubmitting(true);
       try {
-        await createAccount(payload);
+        await createAccount({ name, email, password, role: "tourist", age });
         const session = await signIn({ email, password });
         login(session.user, session.token, true);
       } catch (requestError) {
@@ -241,38 +223,15 @@ export function LoginPage() {
                 required
               />
               <Field
-                id="register-role"
-                name="role"
-                label="Tipo de cuenta"
-                options={REGISTER_ROLE_OPTIONS}
-                value={registerRole}
-                onChange={(event) =>
-                  setRegisterRole(event.target.value as BackendRole)
-                }
+                id="register-age"
+                name="age"
+                label="Edad"
+                type="number"
+                min={0}
+                max={120}
+                autoComplete="off"
                 required
               />
-              {registerRole === "tourist" && (
-                <Field
-                  id="register-age"
-                  name="age"
-                  label="Edad"
-                  type="number"
-                  min={0}
-                  max={120}
-                  autoComplete="off"
-                  required
-                />
-              )}
-              {registerRole === "guide" && (
-                <Field
-                  id="register-specialty"
-                  name="specialty"
-                  label="Especialidad"
-                  type="text"
-                  autoComplete="off"
-                  required
-                />
-              )}
             </>
           )}
 

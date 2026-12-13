@@ -1,8 +1,11 @@
 """Tests for the auth routes."""
 
 import pytest
+from pydantic import TypeAdapter
 
 from app.core.security import create_access_token
+from app.schemas.user import UserCreate
+from app.services import user as user_service
 
 
 @pytest.fixture
@@ -11,10 +14,12 @@ def client(anonymous_client):
     return anonymous_client
 
 
-def _create_user(client, **overrides):
+def _create_user(db_session, **overrides):
+    """Store a user directly: signing up through the API only creates tourists."""
     payload = {"name": "Ada", "role": "admin", "email": "ada@example.com", "password": "s3cret"}
     payload.update(overrides)
-    return client.post("/api/users", json=payload).json()
+    user = user_service.create_user(db_session, TypeAdapter(UserCreate).validate_python(payload))
+    return {"id": user.id}
 
 
 def _login(client, email="ada@example.com", password="s3cret"):
@@ -25,8 +30,8 @@ def _auth_header(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_login_returns_bearer_token(client):
-    _create_user(client)
+def test_login_returns_bearer_token(client, db_session):
+    _create_user(db_session)
 
     response = _login(client)
 
@@ -36,8 +41,8 @@ def test_login_returns_bearer_token(client):
     assert body["access_token"]
 
 
-def test_login_with_wrong_password_returns_401(client):
-    _create_user(client)
+def test_login_with_wrong_password_returns_401(client, db_session):
+    _create_user(db_session)
 
     response = _login(client, password="wrong")
 
@@ -62,8 +67,8 @@ def test_me_with_invalid_token_returns_401(client):
     assert response.status_code == 401
 
 
-def test_me_with_token_of_deleted_user_returns_401(client):
-    created = _create_user(client)
+def test_me_with_token_of_deleted_user_returns_401(client, db_session):
+    created = _create_user(db_session)
     token = create_access_token(created["id"])
     client.delete(f"/api/users/{created['id']}", headers=_auth_header(token))
 
@@ -72,8 +77,8 @@ def test_me_with_token_of_deleted_user_returns_401(client):
     assert response.status_code == 401
 
 
-def test_me_returns_current_user_and_role(client):
-    created = _create_user(client)
+def test_me_returns_current_user_and_role(client, db_session):
+    created = _create_user(db_session)
     token = _login(client).json()["access_token"]
 
     response = client.get("/api/auth/me", headers=_auth_header(token))
@@ -86,9 +91,9 @@ def test_me_returns_current_user_and_role(client):
     assert "password_hash" not in body
 
 
-def test_me_returns_guide_authorizations(client):
-    guide = _create_user(client, role="guide", specialty="History")
-    admin = _create_user(client, name="Grace", email="grace@example.com")
+def test_me_returns_guide_authorizations(client, db_session):
+    guide = _create_user(db_session, role="guide", specialty="History")
+    admin = _create_user(db_session, name="Grace", email="grace@example.com")
     admin_headers = _auth_header(create_access_token(admin["id"]))
     package = client.post(
         "/api/packages",
