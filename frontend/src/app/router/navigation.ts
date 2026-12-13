@@ -44,6 +44,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { key: "activities", label: "Banco de actividades", short: "Actividades", icon: "layers", to: "/activities", match: "/activities" },
     { key: "attractions", label: "Atracciones", icon: "landmark", to: "/attractions", match: "/attractions" },
     { key: "reports", label: "Reportes", icon: "chart", to: "/reports/rc1", match: "/reports" },
+    { key: "base-catalog", label: "Catálogo base", icon: "tags", to: "/base-catalog" },
   ],
 };
 

@@ -7,6 +7,7 @@ import { AppShell } from "@/components/AppShell/AppShell";
 import { ActivitiesPage } from "@/pages/ActivitiesPage/ActivitiesPage";
 import { AssignmentsPage } from "@/pages/AssignmentsPage/AssignmentsPage";
 import { AttractionsPage } from "@/pages/AttractionsPage/AttractionsPage";
+import { CatalogBasePage } from "@/pages/CatalogBasePage/CatalogBasePage";
 import { CatalogPage } from "@/pages/CatalogPage/CatalogPage";
 import { GeneratorPage } from "@/pages/GeneratorPage/GeneratorPage";
 import { ItinerariesPage } from "@/pages/ItinerariesPage/ItinerariesPage";
@@ -71,6 +72,7 @@ export const router = createBrowserRouter([
         { path: "/people", element: <Navigate to="/people/guides" replace /> },
         { path: "/people/:tab", element: <PeoplePage /> },
         { path: "/assignments/:tab?", element: <AssignmentsPage /> },
+        { path: "/base-catalog", element: <CatalogBasePage /> },
       ]),
       { path: "*", element: <NotFoundPage /> },
     ],
