@@ -442,21 +442,23 @@ function CandidatesPanel({ activities, candidateIds, categories, types, inPackag
         />
       )}
 
-      {visible.map(activity => {
-        const category = categories.find(item => item.id === activity.category_id)?.name;
+      <div className="generator__list">
+        {visible.map(activity => {
+          const category = categories.find(item => item.id === activity.category_id)?.name;
 
-        return (
-          <ActivityRow
-            key={activity.id}
-            activity={toRowActivity(activity, category)}
-            selected={candidateIds.includes(activity.id)}
-            onSelectChange={isSelected => toggle(activity.id, isSelected)}
-            warning={
-              inPackage(activity) ? undefined : `${category ?? "Su categoría"} no está entre las categorías del paquete`
-            }
-          />
-        );
-      })}
+          return (
+            <ActivityRow
+              key={activity.id}
+              activity={toRowActivity(activity, category)}
+              selected={candidateIds.includes(activity.id)}
+              onSelectChange={isSelected => toggle(activity.id, isSelected)}
+              warning={
+                inPackage(activity) ? undefined : `${category ?? "Su categoría"} no está entre las categorías del paquete`
+              }
+            />
+          );
+        })}
+      </div>
     </Panel>
   );
 }

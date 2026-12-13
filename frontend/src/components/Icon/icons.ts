@@ -9,6 +9,7 @@ import {
   Compass,
   Copy,
   Download,
+  Ellipsis,
   GripVertical,
   Info,
   Landmark,
@@ -63,6 +64,7 @@ export const ICONS = {
   logout: LogOut,
   landmark: Landmark,
   compass: Compass,
+  more: Ellipsis,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;
