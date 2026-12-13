@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { BackendRole } from "./auth";
 import { request } from "./client";
 
 export interface Guide {
@@ -160,6 +161,41 @@ export async function updateTourist(
     enrolled.filter(id => !package_ids.includes(id)),
   );
   return user;
+}
+
+// Every account, whatever its role, for the admin to change roles
+export interface Account {
+  id: number;
+  name: string;
+  email: string;
+  role: BackendRole;
+}
+
+// The new role and what its subtype needs; the API keeps id, email and password
+export type RoleChange =
+  | { role: "admin" | "operations_manager" }
+  | { role: "guide"; specialty: string }
+  | { role: "tourist"; age: number };
+
+export function getAccounts() {
+  return request<Account[]>("/users");
+}
+
+export function changeRole(userId: number, change: RoleChange) {
+  return request<Account>(`/users/${userId}/role`, "PUT", change);
+}
+
+export function useAccounts() {
+  return useQuery({ queryKey: ["users"], queryFn: getAccounts });
+}
+
+export function useChangeRole() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, change }: { userId: number; change: RoleChange }) => changeRole(userId, change),
+    // Accounts and guides are both read from /users
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
+  });
 }
 
 export function useGuides() {

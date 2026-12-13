@@ -1,4 +1,6 @@
-import type { Authorization, GroupTourist } from "@/lib/api/people";
+import { ROLE_LABEL } from "@/app/providers/auth/roles";
+import type { BackendRole } from "@/lib/api/auth";
+import type { Account, Authorization, GroupTourist } from "@/lib/api/people";
 
 export type Permissions = Pick<Authorization, "can_generate" | "can_validate">;
 
@@ -49,6 +51,50 @@ export function passwordError(password: string) {
   if (!password) return "Escribe una contraseña.";
   if (password.length < 8) return "Al menos 8 caracteres.";
   return undefined;
+}
+
+export const BACKEND_ROLE_LABEL: Record<BackendRole, string> = {
+  admin: ROLE_LABEL.admin,
+  guide: ROLE_LABEL.guide,
+  operations_manager: ROLE_LABEL.manager,
+  tourist: ROLE_LABEL.tourist,
+};
+
+export function matchesAccount(account: Account, query: string, role: string) {
+  const text = query.trim().toLowerCase();
+  return (
+    (!text || account.name.toLowerCase().includes(text) || account.email.toLowerCase().includes(text)) &&
+    (!role || account.role === role)
+  );
+}
+
+// What each table the API names means for the person: rows that tie them to their current role
+const ROLE_TIES: Record<string, string> = {
+  activities: "actividades",
+  activity_validations: "validaciones de actividades",
+  assignments: "asignaciones",
+  authorizations: "permisos en paquetes",
+  bookings: "reservas",
+  itineraries: "itinerarios",
+  itinerary_approvals: "aprobaciones de itinerarios",
+  itinerary_validations: "validaciones de itinerarios",
+  memberships: "un grupo de viaje",
+  modification_requests: "solicitudes de cambio",
+  package_validations: "validaciones de paquetes",
+  packages: "paquetes",
+  travel_groups: "grupos que guía",
+};
+
+// Turns the API's 409 for a role change into a sentence for the admin
+export function roleChangeErrorText(message: string) {
+  if (message.includes("own role")) return "No puedes cambiar tu propio rol: pídeselo a otro administrador.";
+  if (message.includes("already")) return "Ya tiene ese rol.";
+  const ties = /still has (.+) as \w+$/.exec(message);
+  if (ties) {
+    const names = ties[1].split(", ").map(table => ROLE_TIES[table] ?? table);
+    return `Todavía tiene ${names.join(", ")} con su rol actual. Quítaselos antes de cambiarle el rol.`;
+  }
+  return message;
 }
 
 export function matchesTourist(tourist: GroupTourist, query: string, packageId: string) {
