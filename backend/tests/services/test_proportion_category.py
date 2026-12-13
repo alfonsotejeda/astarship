@@ -2,6 +2,8 @@
 
 from datetime import date
 
+import pytest
+
 from app.schemas.category import CategoryCreate
 from app.schemas.itinerary import ItineraryCreate
 from app.schemas.proportion_category import ProportionCategoryCreate, ProportionCategoryUpdate
@@ -111,13 +113,15 @@ def test_deleting_the_itinerary_removes_its_proportion_categories(db_session, it
     )
 
 
-def test_deleting_the_category_removes_its_proportion_categories(db_session, itinerary_owners):
+def test_a_category_with_proportions_cannot_be_deleted(db_session, itinerary_owners):
     itinerary = _create_itinerary(db_session, itinerary_owners)
     category = _create_category(db_session)
     proportion_category_service.create_proportion_category(
         db_session, itinerary.id, category.id, ProportionCategoryCreate(value=40)
     )
 
-    category_service.delete_category(db_session, category)
+    with pytest.raises(ValueError, match="still used by itineraries"):
+        category_service.delete_category(db_session, category)
 
-    assert proportion_category_service.list_proportion_categories(db_session, itinerary.id) == []
+    proportions = proportion_category_service.list_proportion_categories(db_session, itinerary.id)
+    assert len(proportions) == 1

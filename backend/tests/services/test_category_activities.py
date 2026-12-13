@@ -93,7 +93,7 @@ def test_delete_category_with_activities_raises(db_session, refs):
     category = category_service.create_category(db_session, CategoryCreate(name="Adventure"))
     _add_activity(db_session, refs, category, "Alpha")
 
-    with pytest.raises(ValueError, match="existing activities"):
+    with pytest.raises(ValueError, match="still used by activities"):
         category_service.delete_category(db_session, category)
 
     assert category_service.category_by_id(db_session, category.id) is not None
