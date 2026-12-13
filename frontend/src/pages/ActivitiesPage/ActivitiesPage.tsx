@@ -15,6 +15,9 @@ import { DuplicatesTab } from "./DuplicatesTab";
 import type { Selection, ToastMessage } from "./shared";
 import "./ActivitiesPage.css";
 
+// Off until #54: the backend has no duplicates routes yet, so the tab would only show an error
+const DUPLICATES_READY = false;
+
 type Tab = "bank" | "duplicates";
 
 const TABS = [
@@ -38,11 +41,11 @@ export function ActivitiesPage() {
   const activities = useActivities();
   const categories = useCategories();
   const attractions = useAttractions();
-  const duplicates = useDuplicates(isAdmin);
+  const duplicates = useDuplicates(isAdmin && DUPLICATES_READY);
   const [selection, setSelection] = useState<Selection>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  if (tabParam !== undefined && !(isAdmin && tabParam === "duplicates")) return <Navigate to="/activities" replace />;
+  if (tabParam !== undefined && !(isAdmin && DUPLICATES_READY && tabParam === "duplicates")) return <Navigate to="/activities" replace />;
 
   const tab: Tab = tabParam === "duplicates" ? "duplicates" : "bank";
   const pendingPairs = duplicates.data?.filter(pair => pair.status === "pending") ?? [];
@@ -102,7 +105,7 @@ export function ActivitiesPage() {
     <>
       {header}
 
-      {isAdmin && (
+      {isAdmin && DUPLICATES_READY && (
         <Tabs
           items={TABS.map(item =>
             item.key === "duplicates" && duplicates.data ? { ...item, count: pendingPairs.length } : item,
