@@ -123,9 +123,14 @@ function ApiPage() {
           parámetros, el cuerpo que espera y sus respuestas.
         </p>
         <p>
-          El botón de probar cada endpoint envía una petición real. Los endpoints protegidos
-          piden un token: obtenlo en <code>POST /api/auth/login</code> y pégalo como Bearer en el
-          apartado de autenticación. En producción, prueba solo consultas <code>GET</code>.
+          El botón <strong>Probar</strong> de cada endpoint envía una petición real a la API. Los
+          endpoints protegidos piden un token: inicia sesión con <code>POST /api/auth/login</code>,
+          copia el <code>access_token</code> de la respuesta, elige <strong>HTTPBearer</strong> en
+          el apartado de autenticación y pégalo ahí.
+        </p>
+        <p>
+          En producción trabaja con datos reales: limítate a iniciar sesión y a hacer consultas{" "}
+          <code>GET</code>, que no cambian nada.
         </p>
       </div>
       <Suspense fallback={<Skeleton height={240} />}>
@@ -153,12 +158,14 @@ export function DocsPage() {
     document.title = page ? `${page.slug ? page.title : "Documentación"} · Astarship` : "Astarship";
   }, [page]);
 
-  // A new page starts at the top, or at the heading its link points to
+  // A new page starts at the top, or at the heading its link points to. On the API page
+  // the hash belongs to Scalar, which scrolls to it itself.
   useEffect(() => {
+    if (isApi) return;
     const target = hash ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
     if (target) target.scrollIntoView();
     else window.scrollTo(0, 0);
-  }, [slug, hash]);
+  }, [slug, hash, isApi]);
 
   return (
     <div className="docs">

@@ -84,13 +84,14 @@ export default function ApiReference() {
         configuration={{
           content: state.spec,
           // The paths already start with /api; only the host changes between environments
-          servers: [{ url: API_BASE || window.location.origin, description: API_BASE ? "Producción" : "Local" }],
+          servers: [{ url: API_BASE || window.location.origin, description: "API de Astarship" }],
           forceDarkModeState: theme,
           hideDarkModeToggle: true,
           hideClientButton: true,
           telemetry: false,
           showDeveloperTools: "never",
-          // Nothing leaves for Scalar's services: no telemetry, AI agent, MCP or request proxy
+          // Nothing goes to Scalar's services: no telemetry, AI agent or MCP. With no proxyUrl the
+          // "try it" requests go straight to the API (checked against a remote server)
           mcp: { disabled: true },
           agent: { disabled: true },
           localization: { locale: "es" },
