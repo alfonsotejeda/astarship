@@ -63,6 +63,11 @@
   flex: 0 1 180px;
 }
 
+/* Only a box on phones, where it scrolls on its own */
+.generator__list {
+  display: contents;
+}
+
 .generator__loading {
   display: grid;
   gap: var(--space-3);
@@ -170,6 +175,14 @@
 @media (max-width: 480px) {
   .generator__side {
     max-width: none;
+  }
+
+  /* Dozens of rows would push "Selección" and its button many screens down */
+  .generator__list {
+    display: block;
+    max-height: 60vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   /* Above the mobile tab bar */

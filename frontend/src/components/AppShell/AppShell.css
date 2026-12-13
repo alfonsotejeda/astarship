@@ -184,9 +184,13 @@
   padding: var(--space-4) var(--space-4) var(--space-6);
 }
 
-.app-shell__tabbar {
+.app-shell__bottom {
   position: sticky;
   bottom: 0;
+  z-index: 2;
+}
+
+.app-shell__tabbar {
   display: grid;
   grid-auto-columns: 1fr;
   grid-auto-flow: column;
@@ -203,6 +207,30 @@
   font-size: 11px;
   line-height: 14px;
   text-align: center;
+}
+
+.app-shell__tabbar button.app-shell__nav-item {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.app-shell__more {
+  position: absolute;
+  right: var(--space-2);
+  bottom: calc(100% + var(--space-2));
+  display: grid;
+  gap: 2px;
+  min-width: 200px;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-overlay);
+}
+
+.app-shell__more .app-shell__nav-item.active {
+  background: var(--surface-sunken);
 }
 
 .app-shell__tabbar .pill-nav__pill {

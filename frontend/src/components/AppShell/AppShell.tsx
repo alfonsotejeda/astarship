@@ -1,9 +1,11 @@
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router";
 import { useAuth } from "@/app/providers/auth/AuthContext";
 import { ROLE_LABEL } from "@/app/providers/auth/roles";
 import { useTheme } from "@/app/providers/theme/ThemeContext";
 import { activeNavKey, NAV_BY_ROLE } from "@/app/router/navigation";
+import type { NavItem } from "@/app/router/navigation";
 import { useNavCounts } from "@/app/router/useNavCounts";
 import { Button } from "@/components/Button/Button";
 import { Icon } from "@/components/Icon/Icon";
@@ -19,6 +21,107 @@ interface AppShellProps {
 
 function initials(name: string) {
   return name.split(" ").map(word => word[0]).slice(0, 2).join("");
+}
+
+// The tab bar fits five items: past that, the first four and a "Más" button that opens the rest
+const TAB_SLOTS = 5;
+
+interface NavLinkItemProps {
+  item: NavItem;
+  activeKey: string | undefined;
+  count: number | undefined;
+  label: string;
+}
+
+function NavLinkItem({ item, activeKey, count, label }: NavLinkItemProps) {
+  const isActive = item.key === activeKey;
+  return (
+    <Link
+      to={item.to}
+      className={isActive ? "app-shell__nav-item active" : "app-shell__nav-item"}
+      aria-current={isActive ? "page" : undefined}
+    >
+      <Icon name={item.icon} size={20} />
+      <span className="app-shell__nav-label">{label}</span>
+      {count ? <span className="app-shell__count">{count}</span> : null}
+    </Link>
+  );
+}
+
+interface TabBarProps {
+  nav: NavItem[];
+  activeKey: string | undefined;
+  counts: Record<string, number>;
+  pathname: string;
+}
+
+function TabBar({ nav, activeKey, counts, pathname }: TabBarProps) {
+  // Remembers the route where the panel was opened, so moving to another route closes it
+  const [openAt, setOpenAt] = useState<string | null>(null);
+  const open = openAt === pathname;
+  const barRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: PointerEvent) {
+      if (!barRef.current?.contains(event.target as Node)) setOpenAt(null);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpenAt(null);
+      moreRef.current?.focus();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const overflow = nav.length > TAB_SLOTS;
+  const visible = overflow ? nav.slice(0, TAB_SLOTS - 1) : nav;
+  const hidden = overflow ? nav.slice(TAB_SLOTS - 1) : [];
+  const moreActive = hidden.some(item => item.key === activeKey);
+  const moreCount = hidden.reduce((sum, item) => sum + (counts[item.key] ?? 0), 0);
+
+  return (
+    <div ref={barRef} className="app-shell__bottom">
+      {open && (
+        <nav id="app-shell-more" className="app-shell__more" aria-label="Más secciones">
+          {hidden.map(item => (
+            <NavLinkItem key={item.key} item={item} activeKey={activeKey} count={counts[item.key]} label={item.label} />
+          ))}
+        </nav>
+      )}
+      <PillNav className="app-shell__tabbar" aria-label="Navegación principal">
+        {visible.map(item => (
+          <NavLinkItem
+            key={item.key}
+            item={item}
+            activeKey={activeKey}
+            count={counts[item.key]}
+            label={item.short ?? item.label}
+          />
+        ))}
+        {overflow && (
+          <button
+            ref={moreRef}
+            type="button"
+            className={moreActive ? "app-shell__nav-item active" : "app-shell__nav-item"}
+            aria-expanded={open}
+            aria-controls="app-shell-more"
+            onClick={() => setOpenAt(open ? null : pathname)}
+          >
+            <Icon name="more" size={20} />
+            <span className="app-shell__nav-label">Más</span>
+            {moreCount ? <span className="app-shell__count">{moreCount}</span> : null}
+          </button>
+        )}
+      </PillNav>
+    </div>
+  );
 }
 
 export function AppShell({ counts, layout, children = <Outlet /> }: AppShellProps) {
@@ -79,23 +182,13 @@ export function AppShell({ counts, layout, children = <Outlet /> }: AppShellProp
     </main>
   );
 
-  const navigation = (
-    <PillNav className={mobile ? "app-shell__tabbar" : "app-shell__nav"} aria-label="Navegación principal">
-      {(mobile ? nav.filter(item => !item.desktopOnly).slice(0, 5) : nav).map(item => {
-        const isActive = item.key === activeKey;
-        return (
-          <Link
-            key={item.key}
-            to={item.to}
-            className={isActive ? "app-shell__nav-item active" : "app-shell__nav-item"}
-            aria-current={isActive ? "page" : undefined}
-          >
-            <Icon name={item.icon} size={20} />
-            <span className="app-shell__nav-label">{item.label}</span>
-            {shownCounts[item.key] ? <span className="app-shell__count">{shownCounts[item.key]}</span> : null}
-          </Link>
-        );
-      })}
+  const navigation = mobile ? (
+    <TabBar nav={nav} activeKey={activeKey} counts={shownCounts} pathname={pathname} />
+  ) : (
+    <PillNav className="app-shell__nav" aria-label="Navegación principal">
+      {nav.map(item => (
+        <NavLinkItem key={item.key} item={item} activeKey={activeKey} count={shownCounts[item.key]} label={item.label} />
+      ))}
     </PillNav>
   );
 
