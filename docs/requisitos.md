@@ -339,7 +339,16 @@ usabilidad pero no respaldadas por el texto. Conviene tenerlo claro por si nos l
 
 ### PA-9. ¿ORM o SQL directo para las consultas?
 
-Sin resolver entre Alfonso (SQL directo) y Miguel (ORM). Afecta sobre todo a RC-1 a RC-6, que
+> ✅ **Cerrado.** Enfoque híbrido: **ORM por defecto, SQL explícito donde haga falta**. El
+> CRUD usa los modelos de SQLAlchemy. Las seis consultas analíticas (RC-1 a RC-6) se
+> escriben con las expresiones SQL de SQLAlchemy (`select`, `join`, `group_by`, `func`,
+> `case`) dentro del Repository (`backend/app/repositories/report.py`): son consultas
+> agregadas escritas a mano, no relaciones del ORM, y el Repository permite pasar cualquiera
+> a SQL textual sin tocar los endpoints. Hoy ninguna lo ha necesitado; el único SQL textual
+> (`text()`) es el `SELECT version()` del health check. Se mantiene el punto como registro
+> de la decisión.
+
+La discusión inicial fue entre Alfonso (SQL directo) y Miguel (ORM). Afecta sobre todo a RC-1 a RC-6, que
 son analíticas. Una salida intermedia: ORM para el CRUD, SQL a mano para las seis consultas.
 
 ### PA-10. Algoritmo para recorrer la red de atracciones
@@ -397,4 +406,4 @@ endpoints, y refuerza RNF-04.
 | Enunciado original | [`docs/enunciado.pdf`](../docs/enunciado.pdf) |
 | MERX (versiones) | [`docs/merx/`](../docs/merx/) |
 | Milestones | `planificacion/milestones.md` *(pendiente)* |
-| Detalle por pantalla | `planificacion/pantallas.md` *(pendiente)* |
+| Detalle por pantalla | [`planificacion/pantallas.md`](planificacion/pantallas.md) |
