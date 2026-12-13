@@ -1,9 +1,10 @@
 # Requisitos del sistema
 
-> **Estado: borrador para discutir.** Este documento se redactó a partir del
-> enunciado, para que el equipo lo revise y lo corrija entre los cinco. Nada de lo que
-> hay aquí está cerrado. La sección [8. Puntos abiertos](#8-puntos-abiertos) recoge las
-> decisiones que todavía no hemos tomado y que bloquean partes del modelo.
+> **Estado: versión final, implementada.** Este documento se redactó a partir del
+> enunciado y el equipo lo fue cerrando durante el desarrollo. La sección
+> [8. Puntos abiertos](#8-puntos-abiertos) conserva cada decisión como registro: todas
+> están cerradas, y PA-5 y PA-8 quedan como decisiones del equipo que el enunciado no
+> recoge.
 
 **Proyecto:** Astarship — generación automática de itinerarios turísticos
 **Asignaturas:** Bases de Datos II · Ingeniería de Software · Curso 2026–2027
@@ -269,8 +270,9 @@ suyo, y ninguna de las seis consultas lo menciona. El equipo decidió el 21 de s
 control que el sistema puede garantizar con restricciones de integridad, y de que la
 asignación es automática.
 
-**Queda pendiente:** si la asignación es automática, RF-22 no tiene actor. Hay que decidir si
-la asignación la hace el sistema, el jefe de operaciones o un guía.
+**Quedaba pendiente** quién hace la asignación si no es automática, porque RF-22 se quedaba
+sin actor. Se resolvió con el cierre de arriba: la hace el administrador
+(`Assignment.ID_Admin`).
 
 ### PA-2. `Usuario` frente a `Persona` en el MERX
 
@@ -405,5 +407,4 @@ endpoints, y refuerza RNF-04.
 |---|---|
 | Enunciado original | [`docs/enunciado.pdf`](../docs/enunciado.pdf) |
 | MERX (versiones) | [`docs/merx/`](../docs/merx/) |
-| Milestones | `planificacion/milestones.md` *(pendiente)* |
 | Detalle por pantalla | [`planificacion/pantallas.md`](planificacion/pantallas.md) |
