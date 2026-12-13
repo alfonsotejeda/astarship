@@ -7,7 +7,7 @@ from app.api.deps.auth import get_current_user, get_optional_user, require_admin
 from app.api.deps.rules import forbid_acting_for_others
 from app.db.session import get_db
 from app.models.user.user import User, UserRole
-from app.schemas.user import UserCreate, UserRead, UserUpdate
+from app.schemas.user import RoleChange, UserCreate, UserRead, UserUpdate
 from app.services import activity_validation as activity_validation_service
 from app.services import travel_group as travel_group_service
 from app.services import user as user_service
@@ -81,6 +81,37 @@ def update_user(
             detail=f"User with role {user.role} cannot update: {', '.join(foreign)}",
         )
     return user_service.update_user(db, user, data)
+
+
+@router.put("/{user_id}/role", response_model=UserRead)
+def change_user_role(
+    user_id: int,
+    data: RoleChange,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> UserRead:
+    """Change a user's role, keeping its id, email and password.
+
+    Refused when the user still has rows in its current role (bookings, groups, packages...),
+    which would otherwise be deleted with it, and for the admin's own role, so the platform
+    never runs out of admins.
+    """
+    user = _get_user_or_404(db, user_id)
+    if user.id == admin.id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="You cannot change your own role"
+        )
+    if user.role == data.role:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=f"User is already {data.role}"
+        )
+    dependencies = user_service.role_dependencies(db, user)
+    if dependencies:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"User still has {', '.join(dependencies)} as {user.role}",
+        )
+    return user_service.change_role(db, user, data)
 
 
 @router.delete(
