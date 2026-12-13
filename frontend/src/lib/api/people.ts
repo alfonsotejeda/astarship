@@ -260,6 +260,8 @@ export function useSaveTourist() {
       // Group counts and member lists, and the enrolled count of each package
       queryClient.invalidateQueries({ queryKey: ["travel-groups"] });
       queryClient.invalidateQueries({ queryKey: ["packages"] });
+      // A new or renamed tourist also shows in the accounts tab
+      queryClient.invalidateQueries({ queryKey: ["users"] });
     },
   });
 }
