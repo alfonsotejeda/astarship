@@ -32,7 +32,7 @@ físico. Guías y jefe de operaciones los validan, y el turista los recorre día
 
 | Rol | Puede |
 | --- | --- |
-| **Administrador** | Crear paquetes y sus categorías, dar de alta guías y grupos, cambiar el rol de una cuenta, validar actividades y asignar itinerarios a turistas. |
+| **Administrador** | Gestionar las categorías del catálogo base, crear paquetes y elegir sus categorías, dar de alta guías y grupos, cambiar el rol de una cuenta, validar actividades y asignar itinerarios a turistas. |
 | **Guía** | Describir atracciones y actividades, generar itinerarios en los paquetes donde tiene permiso, validar los de otros guías y proponer alternativas cuando una actividad no puede hacerse. |
 | **Jefe de operaciones** | Aprobar o rechazar los itinerarios validados y consultar los reportes. |
 | **Turista** | Registrarse, ver el catálogo de paquetes, seguir su viaje de hoy, valorar las visitas y pedir cambios. |

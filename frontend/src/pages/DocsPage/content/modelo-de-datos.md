@@ -38,6 +38,7 @@ Algunas reglas no se pueden expresar con llaves foráneas y se comprueban en los
 - Un itinerario solo se asigna si está aprobado y su paquete también.
 - Un turista no recibe dos itinerarios del mismo paquete (RN-04).
 - Un guía solo clasifica sus propias actividades (RN-01) y solo valida en los paquetes donde tiene permiso (RN-02). Ambas cruzan datos que no están en una sola tabla.
+- Una categoría no se borra mientras la use una actividad, la cobertura de un paquete o la proporción de un itinerario. Las llaves de la cobertura y de la proporción borran en cascada, así que sin esta comprobación el borrado se llevaría por delante datos guardados. La API responde con un conflicto (409) que dice qué la usa.
 
 ## La red de atracciones no es una tabla
 
