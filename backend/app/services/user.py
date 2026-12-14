@@ -22,8 +22,18 @@ SUBTYPE_MODELS = {
 
 
 def list_users(db: Session) -> list[User]:
-    """Return all users, with their subtype rows (guide / tourist) loaded."""
-    stmt = select(User).options(selectinload(User.guide), selectinload(User.tourist))
+    """Return all users with every subtype row loaded.
+
+    `User.role` looks at the four subtypes and the response lists each tourist's
+    travel groups, so anything left out here would be fetched one user at a
+    time (N+1).
+    """
+    stmt = select(User).options(
+        selectinload(User.admin),
+        selectinload(User.guide),
+        selectinload(User.operations_manager),
+        selectinload(User.tourist).selectinload(Tourist.travel_groups),
+    )
     return list(db.scalars(stmt))
 
 

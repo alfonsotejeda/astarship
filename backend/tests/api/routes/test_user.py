@@ -307,3 +307,48 @@ def test_an_admin_token_creates_a_guide(anonymous_client, db_session):
 
     assert response.status_code == 201
     assert response.json()["role"] == "guide"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"role": "guide", "specialty": "History"},
+        {"role": "operations_manager"},
+        {"role": "tourist", "age": 30},
+    ],
+)
+def test_list_users_is_only_for_admins(client, as_user, extra):
+    caller = client.post(
+        "/api/users",
+        json={"name": "Not admin", "email": "caller@example.com", "password": "x", **extra},
+    ).json()
+
+    with as_user(caller["id"]):
+        response = client.get("/api/users")
+
+    assert response.status_code == 403
+
+
+def test_get_user_lets_a_user_read_only_themselves(client, as_user):
+    guide = _create_guide(client)
+    other = client.post(
+        "/api/users",
+        json={"name": "Ada", "role": "admin", "email": "ada@example.com", "password": "x"},
+    ).json()
+
+    with as_user(guide["id"]):
+        own = client.get(f"/api/users/{guide['id']}")
+        foreign = client.get(f"/api/users/{other['id']}")
+
+    assert own.status_code == 200
+    assert own.json()["email"] == "gil@example.com"
+    assert foreign.status_code == 403
+
+
+def test_admin_reads_any_user(client):
+    guide = _create_guide(client)
+
+    response = client.get(f"/api/users/{guide['id']}")
+
+    assert response.status_code == 200
+    assert response.json()["guide"] == {"specialty": "History"}
