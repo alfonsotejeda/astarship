@@ -20,7 +20,7 @@ físico. Guías y jefe de operaciones los validan, y el turista los recorre día
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 
-[Aplicación](https://astarship.vercel.app) · [Documentación de la API](https://astarship.onrender.com/docs) · [Informe de diseño (PDF)](docs/Informe/informe.pdf) · [Requisitos](docs/requisitos.md)
+[Aplicación](https://astarship.vercel.app) · [Documentación](https://astarship.vercel.app/docs) · [Documentación de la API](https://astarship.onrender.com/docs) · [Informe de diseño (PDF)](docs/Informe/informe.pdf) · [Requisitos](docs/requisitos.md)
 
 </div>
 
@@ -131,6 +131,10 @@ Cada merge a `main` se despliega solo. Render aplica las migraciones y siembra e
 antes de arrancar la API.
 
 ## Documentación
+
+La documentación completa, con ejemplos interactivos y la referencia de la API para probarla,
+está en [astarship.vercel.app/docs](https://astarship.vercel.app/docs). También se abre desde el
+botón «Documentación» de la pantalla de inicio de sesión.
 
 - [Enunciado](docs/enunciado.pdf)
 - [Requisitos](docs/requisitos.md): funcionales, no funcionales, reglas de negocio y decisiones del equipo

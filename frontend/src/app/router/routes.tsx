@@ -34,6 +34,13 @@ function only(roles: Role[], children: RouteObject[]): RouteObject {
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   { path: "/preview/:name?", element: <PreviewPage /> },
+  // Public documentation, loaded only when opened so the app's first load doesn't grow
+  {
+    path: "/docs/:page?",
+    lazy: async () => ({ Component: (await import("@/pages/DocsPage/DocsPage")).DocsPage }),
+    // Shown for the moment the page's code downloads, when /docs is the first page opened
+    hydrateFallbackElement: <div aria-busy="true" />,
+  },
   {
     element: <AppShell />,
     children: [
