@@ -6,12 +6,20 @@ Cuatro roles comparten la aplicación. Cada uno ve solo las secciones que le toc
 
 | Rol | Puede |
 | --- | --- |
-| Administrador | Crear paquetes y sus categorías, dar de alta guías y grupos, cambiar el rol de una cuenta, validar actividades y asignar itinerarios a turistas. |
+| Administrador | Gestionar las categorías del catálogo base, crear paquetes y elegir sus categorías, dar de alta guías y grupos, cambiar el rol de una cuenta, validar actividades y asignar itinerarios a turistas. |
 | Guía | Describir atracciones y actividades, generar itinerarios en los paquetes donde tiene permiso, validar los de otros guías y proponer alternativas cuando una actividad no puede hacerse. |
 | Jefe de operaciones | Aprobar o rechazar los itinerarios validados y consultar los reportes. |
 | Turista | Registrarse, ver el catálogo de paquetes, seguir su viaje de hoy, valorar las visitas y pedir cambios. |
 
 Quien se registra desde la web entra como turista. Un administrador puede después cambiarle el rol.
+
+## El catálogo base
+
+Las categorías que se usan para clasificar actividades y armar paquetes se gestionan en la sección **Catálogo base**, que solo ve el administrador. Desde ahí las crea, las renombra y las borra. Un nombre nuevo se ve en todas las actividades y paquetes que usan esa categoría.
+
+Una categoría que ya usa alguna actividad, paquete o itinerario no se puede borrar, solo renombrar. Si se intenta, la API lo rechaza y dice qué la está usando, para no dejar datos huérfanos.
+
+La misma pantalla muestra los tipos de actividad (visita, excursión y taller), pero solo para consulta: el enunciado los fija y el generador reparte el itinerario entre esos tres.
 
 ## La vida de un itinerario
 
