@@ -1,9 +1,10 @@
 # Requisitos del sistema
 
-> **Estado: borrador para discutir.** Este documento se redactó a partir del
-> enunciado, para que el equipo lo revise y lo corrija entre los cinco. Nada de lo que
-> hay aquí está cerrado. La sección [8. Puntos abiertos](#8-puntos-abiertos) recoge las
-> decisiones que todavía no hemos tomado y que bloquean partes del modelo.
+> **Estado: versión final, implementada.** Este documento se redactó a partir del
+> enunciado y el equipo lo fue cerrando durante el desarrollo. La sección
+> [8. Puntos abiertos](#8-puntos-abiertos) conserva cada decisión como registro: todas
+> están cerradas, y PA-5 y PA-8 quedan como decisiones del equipo que el enunciado no
+> recoge.
 
 **Proyecto:** Astarship — generación automática de itinerarios turísticos
 **Asignaturas:** Bases de Datos II · Ingeniería de Software · Curso 2026–2027
@@ -269,8 +270,9 @@ suyo, y ninguna de las seis consultas lo menciona. El equipo decidió el 21 de s
 control que el sistema puede garantizar con restricciones de integridad, y de que la
 asignación es automática.
 
-**Queda pendiente:** si la asignación es automática, RF-22 no tiene actor. Hay que decidir si
-la asignación la hace el sistema, el jefe de operaciones o un guía.
+**Quedaba pendiente** quién hace la asignación si no es automática, porque RF-22 se quedaba
+sin actor. Se resolvió con el cierre de arriba: la hace el administrador
+(`Assignment.ID_Admin`).
 
 ### PA-2. `Usuario` frente a `Persona` en el MERX
 
@@ -339,7 +341,16 @@ usabilidad pero no respaldadas por el texto. Conviene tenerlo claro por si nos l
 
 ### PA-9. ¿ORM o SQL directo para las consultas?
 
-Sin resolver entre Alfonso (SQL directo) y Miguel (ORM). Afecta sobre todo a RC-1 a RC-6, que
+> ✅ **Cerrado.** Enfoque híbrido: **ORM por defecto, SQL explícito donde haga falta**. El
+> CRUD usa los modelos de SQLAlchemy. Las seis consultas analíticas (RC-1 a RC-6) se
+> escriben con las expresiones SQL de SQLAlchemy (`select`, `join`, `group_by`, `func`,
+> `case`) dentro del Repository (`backend/app/repositories/report.py`): son consultas
+> agregadas escritas a mano, no relaciones del ORM, y el Repository permite pasar cualquiera
+> a SQL textual sin tocar los endpoints. Hoy ninguna lo ha necesitado; el único SQL textual
+> (`text()`) es el `SELECT version()` del health check. Se mantiene el punto como registro
+> de la decisión.
+
+La discusión inicial fue entre Alfonso (SQL directo) y Miguel (ORM). Afecta sobre todo a RC-1 a RC-6, que
 son analíticas. Una salida intermedia: ORM para el CRUD, SQL a mano para las seis consultas.
 
 ### PA-10. Algoritmo para recorrer la red de atracciones
@@ -396,5 +407,4 @@ endpoints, y refuerza RNF-04.
 |---|---|
 | Enunciado original | [`docs/enunciado.pdf`](../docs/enunciado.pdf) |
 | MERX (versiones) | [`docs/merx/`](../docs/merx/) |
-| Milestones | `planificacion/milestones.md` *(pendiente)* |
-| Detalle por pantalla | `planificacion/pantallas.md` *(pendiente)* |
+| Detalle por pantalla | [`planificacion/pantallas.md`](planificacion/pantallas.md) |

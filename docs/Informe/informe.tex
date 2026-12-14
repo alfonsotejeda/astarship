@@ -1,6 +1,12 @@
 \documentclass[11pt,a4paper]{article}
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
+\usepackage{iftex}
+% XeTeX/LuaTeX (e.g. tectonic) need a Unicode font, or dashes and ellipses vanish; pdfLaTeX is unchanged
+\ifTUTeX
+  \usepackage{fontspec}
+\else
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+\fi
 \usepackage[spanish,es-noshorthands]{babel}
 \usepackage[left=2.4cm,right=2.4cm,top=2.4cm,bottom=2.2cm]{geometry}
 \usepackage{newunicodechar,amsmath,amssymb}
@@ -426,29 +432,31 @@ El algoritmo de búsqueda y su criterio de optimización (tiempo o costo) se enc
 \endfirsthead
 \hline \rowcolor{gray!20} \textbf{Rol (Strategy)} & \textbf{Elemento} & \textbf{Responsabilidad} \\ \hline
 \endhead
-Strategy & \texttt{RouteStrategy} (interfaz) & Declara \texttt{find\_\allowbreak{}path(graph, origin, target) \ensuremath{\rightarrow} Route | None}. \\ \hline
-ConcreteStrategy & \texttt{DijkstraTimeStrategy} & Dijkstra con peso = tiempo (estrategia por defecto). \\ \hline
-ConcreteStrategy & \texttt{DijkstraCostStrategy} & Dijkstra con peso = costo. \\ \hline
-ConcreteStrategy (futura) & \texttt{OtraBusquedaStrategy} & Cualquier otro algoritmo que implemente \texttt{find\_\allowbreak{}path} (A*, bidireccional, BFS, etc.). \\ \hline
-Context & \texttt{AlternativesService} & Recibe la estrategia por inyección, filtra candidatos y ordena resultados. \\ \hline
-Cliente & Endpoint FastAPI & Elige la estrategia según el parámetro de criterio y se la entrega al servicio. \\ \hline
+Strategy & \texttt{RouteStrategy} (interfaz) & Declara \texttt{routes\_\allowbreak{}from(network, origin) \ensuremath{\rightarrow} dict[int, Route]}: la ruta mínima desde el origen hasta cada atracción alcanzable. \\ \hline
+ConcreteStrategy & \texttt{DijkstraTimeStrategy} & Dijkstra con peso = tiempo (la ruta más rápida). \\ \hline
+ConcreteStrategy & \texttt{DijkstraCostStrategy} & Dijkstra con peso = costo (la ruta más barata). \\ \hline
+ConcreteStrategy (futura) & \texttt{OtraBusquedaStrategy} & Cualquier otro algoritmo que implemente \texttt{routes\_\allowbreak{}from} (A*, bidireccional, BFS, etc.). \\ \hline
+Context & \texttt{AlternativesService} & Recibe por inyección dos estrategias, una para la ruta más rápida y otra para la más barata (Dijkstra por defecto); filtra candidatas y ordena resultados. \\ \hline
+Cliente & Endpoint FastAPI & Pide las alternativas al servicio; cada alternativa trae las dos rutas, así que no hay parámetro de criterio. \\ \hline
 \end{longtable}}
 \vspace{2pt}
 \begin{Verbatim}[fontsize=\scriptsize,frame=single,framesep=2mm]
 class RouteStrategy(Protocol):
-    def find_path(self, graph: AttractionGraph, origin: int, target: int) -> Route | None: ...
+    def routes_from(self, network: AttractionNetwork, origin: int) -> dict[int, Route]: ...
 
-class DijkstraTimeStrategy:   # Dijkstra, peso = tiempo (por defecto)
+class DijkstraTimeStrategy:   # Dijkstra, peso = tiempo
 class DijkstraCostStrategy:   # Dijkstra, peso = costo
 # class AStarStrategy: ...    # ejemplo de extensión futura: otra búsqueda, misma interfaz
 
 class AlternativesService:
-    def __init__(self, strategy: RouteStrategy): self._strategy = strategy
+    def __init__(self, quickest: RouteStrategy | None = None, cheapest: RouteStrategy | None = None):
+        self._quickest = quickest or DijkstraTimeStrategy()
+        self._cheapest = cheapest or DijkstraCostStrategy()
 \end{Verbatim}
 Añadir un nuevo criterio o un algoritmo distinto de Dijkstra (por ejemplo, A*, o minimizar transbordos) solo requiere una nueva estrategia concreta, sin tocar el servicio ni el endpoint, lo que refuerza RNF-04 (arquitectura extensible y mantenible).
 
 \subsubsection{Endpoint y flujo de la consulta}
-\texttt{GET /attractions/\{id\}/alternatives?activity=<id>\&time=<hora>}
+\noindent{\small\texttt{GET /attractions/\{id\}/alternatives?activity\_id=<id>\&minutes=<min>\&itinerary\_id=<id>}}
 
 {\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.15}
 \begin{longtable}{|>{\raggedright\arraybackslash}p{3.08cm}|>{\raggedright\arraybackslash}p{12.68cm}|}
@@ -458,17 +466,19 @@ Añadir un nuevo criterio o un algoritmo distinto de Dijkstra (por ejemplo, A*, 
 \hline \rowcolor{gray!20} \textbf{Parámetro} & \textbf{Significado} \\ \hline
 \endhead
 \texttt{id} (ruta) & Atracción donde la actividad no puede realizarse; es el \textit{origen} de la búsqueda. \\ \hline
-\texttt{activity} & Actividad afectada; se usa para buscar actividades sustitutas comparables (misma categoría y tipo). \\ \hline
-\texttt{time} & Horario previsto en que la actividad no puede realizarse; define la ventana en que la alternativa debe estar disponible. \\ \hline
+\texttt{activity\_id} & Actividad afectada; se usa para buscar actividades sustitutas comparables (misma categoría y tipo). \\ \hline
+\texttt{minutes} (opcional) & Ventana disponible, en minutos, para llegar a la alternativa y hacerla. En la interfaz se calcula como inicio de la siguiente parada menos inicio de esta menos los 30 minutos de descanso, y el guía puede ajustarla. Sin ella se devuelven todas las alternativas alcanzables. \\ \hline
+\texttt{itinerary\_id} (opcional) & Itinerario que sigue el grupo; sus actividades ya planificadas no se proponen. \\ \hline
 \end{longtable}}
 \vspace{2pt}
 \begin{itemize}[leftmargin=1.2em,itemsep=2pt,topsep=3pt]
-\item Se obtienen las actividades candidatas en el esquema relacional (Activity con la misma Category y ActivityType, y su Attraction asociada).
-\item Para cada atracción candidata se ejecuta la estrategia desde la atracción de origen; si el criterio es tiempo, se descartan las que no llegan antes de que termine la ventana del horario indicado.
-\item Se ordenan las alternativas por peso del camino (tiempo o costo) y se devuelven con la ruta calculada y su peso total.
+\item Se obtienen las candidatas en el esquema relacional, en una sola consulta: actividades aprobadas con la misma Category y ActivityType, distintas de la afectada y que no estén ya en el itinerario.
+\item Se ejecutan dos pasadas desde la atracción de origen, una con cada estrategia (tiempo y costo). Cada pasada calcula de una vez la ruta mínima hacia todas las atracciones, así que sirve para todas las candidatas.
+\item Una candidata entra si el tiempo de la ruta más rápida más la duración de la actividad cabe en \texttt{minutes}. La ruta más barata se devuelve solo si también cabe; si no, va vacía.
+\item Las alternativas se ordenan por el momento en que terminaría la actividad (viaje por la ruta más rápida más su duración): la primera es la más rápida, y si esa no cabe, ninguna cabe. Cada una se devuelve con sus dos rutas, tramo a tramo, con tiempo, costo y distancia.
 \item Si no hay camino o ninguna candidata es alcanzable, se responde con una lista vacía, no con un error.
 \end{itemize}
-\textit{Supuestos que debe confirmar el equipo:} los nombres y la semántica exacta de \texttt{activity} y \texttt{time}, la selección del criterio (tiempo o costo) mediante un parámetro adicional, y la forma de la respuesta no están fijados en el enunciado ni en \texttt{requisitos.md}; aquí se proponen como diseño inicial. Dado que RNF-01 exige respuestas sin demora perceptible, el grafo se mantiene en memoria (con caché si hace falta) y no se consulta la base de datos en cada expansión de nodo.
+Dado que RNF-01 exige respuestas sin demora perceptible, la red se construye a partir de las coordenadas de las atracciones, se mantiene en memoria y se invalida cuando cambia una atracción; no se consulta la base de datos en cada expansión de nodo.
 
 \subsection{Patrón Repository para consultas analíticas (RNF-05)}\label{sec:repository}
 El segundo patrón de diseño exigido por RNF-05 se aplica a las consultas analíticas de reportes (RC-1 a RC-6). Antes de la refactorización, \texttt{report\_service} mezclaba dos responsabilidades: construir/ejecutar consultas SQLAlchemy y transformar resultados en filas, gráficos y resúmenes. Se introduce el patrón \textbf{Repository} para aislar el acceso a datos del cálculo de negocio.
@@ -480,7 +490,7 @@ El segundo patrón de diseño exigido por RNF-05 se aplica a las consultas anal�
 \endfirsthead
 \hline \rowcolor{gray!20} \textbf{Rol} & \textbf{Elemento} & \textbf{Responsabilidad} \\ \hline
 \endhead
-Repository & \texttt{ReportRepository} (\texttt{backend/app/repositories/report.py}) & Encapsula los \texttt{select}/\texttt{execute}/\texttt{scalar} de RC-1 a RC-6 y devuelve filas/valores primitivos. \\ \hline
+Repository & \texttt{ReportRepository} (\texttt{backend/\allowbreak{}app/\allowbreak{}repositories/\allowbreak{}report.py}) & Encapsula los \texttt{select}/\texttt{execute}/\texttt{scalar} de RC-1 a RC-6 y devuelve filas/valores primitivos. \\ \hline
 Cliente del repositorio & \texttt{report\_service} (\texttt{backend/app/services/report.py}) & Orquesta el repositorio, aplica cálculo/ordenación en memoria y construye los DTOs \texttt{Rc*Report}. \\ \hline
 Fuente de datos & SQLAlchemy \texttt{Session} + modelos ORM & Ejecuta las consultas sobre PostgreSQL/SQLite sin exponer SQL al endpoint. \\ \hline
 Consumidor & Endpoints \texttt{/reports/rc1..rc6} & Mantienen el mismo contrato HTTP; solo delegan en el servicio. \\ \hline
@@ -872,7 +882,7 @@ Durante el análisis se detectaron los siguientes puntos; los ya resueltos se ma
 \item \textbf{PA-5.} Decisión interna no recogida en el enunciado: el turista toma el itinerario completo o lo cambia completo, sin modificación parcial.
 \item \textbf{PA-7 (cerrado). Autorización.} Authorization es un dato de negocio (qué paquetes atiende un guía y si puede generar o validar) y vive en el esquema; los permisos de aplicación son fijos por rol y se comprueban en la capa de aplicación, sin entidad propia.
 \item \textbf{PA-8.} Los atributos de atracción, actividad, itinerario y grupo de viaje son decisiones del equipo no respaldadas por el enunciado.
-\item \textbf{PA-9.} ORM o SQL directo: se propone ORM para el CRUD y SQL escrito a mano para las seis consultas analíticas.
+\item \textbf{PA-9 (cerrado). ORM o SQL directo.} Enfoque híbrido: ORM (SQLAlchemy) por defecto para el CRUD y consultas agregadas escritas explícitamente con las expresiones SQL de \mbox{SQLAlchemy} para RC-1 a RC-6, encapsuladas en el Repository (sección \ref{sec:repository}); cualquiera puede pasar a SQL textual sin tocar los endpoints si lo necesitara.
 \item \textbf{PA-10 (cerrado).} El algoritmo para recorrer la red de atracciones queda resuelto en favor de \textbf{Dijkstra} con peso intercambiable (tiempo o costo), manteniendo A* como estrategia alternativa tras la interfaz del patrón Strategy, según se justifica en la sección \ref{sec:red}. El segundo patrón exigido por RNF-05 es \textbf{Repository}, aplicado a las consultas analíticas RC-1 a RC-6 (sección \ref{sec:repository}). El cierre está recogido en \texttt{requisitos.md} (sección 3.7 y PA-10).
 \end{itemize}
 Además se señalan cinco mejoras de diseño: (1) \texttt{Itinerary.ActivityCount} es un atributo derivado (cardinal de ItineraryComposition), redundancia inter-relacional que la normalización no detecta —según se razona en el cuadro \ref{tab:dominio}— y que debe controlarse mediante restricción o vista; (2) \texttt{Order} es palabra reservada en SQL y conviene renombrarlo (p. ej., \texttt{Position}); (3) la llave (ID\_Itinerary, ID\_Activity) de ItineraryComposition impide repetir una actividad en un mismo itinerario, lo cual es coherente con la generación equilibrada pero debe confirmarse; (4) cinco relaciones llevan una fecha dentro de la llave primaria (ItineraryValidation, ItineraryApproval, PackageValidation, ActivityValidation y ModificationRequest) para admitir repeticiones del mismo par de participantes; es frágil, porque dos registros con el mismo instante colisionan, y un identificador propio con la fecha como atributo sería más robusto y simplificaría el cubrimiento de la sección \ref{sec:cubrimiento}; (5) la agregación PackageValidation no responde a ningún requerimiento del enunciado —ninguna consulta la usa y ningún RF pide validar paquetes—, de modo que hay que justificarla como decisión del equipo o retirarla.
