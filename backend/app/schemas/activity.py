@@ -72,5 +72,5 @@ class ActivityRead(ORMSchema):
     attraction_id: int
     attraction_name: str = Field(validation_alias=AliasPath("attraction", "name"))
     author_name: str = Field(validation_alias=AliasPath("guide", "user", "name"))
-    uses: int = 0  # times in approved itineraries, still to be counted (RC-2, #56)
+    uses: int = 0  # times in approved itineraries, as RC-2 counts them
     last_validation: LastValidation | None = None

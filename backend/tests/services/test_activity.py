@@ -276,3 +276,15 @@ def test_reading_activities_takes_the_same_queries_however_many_there_are(
     db_session.commit()
 
     assert _queries_to_read_activities(db_session, admin_viewer) == with_two
+
+
+def test_uses_counts_only_the_approved_itineraries_of_each_activity(
+    db_session, rc2_data, admin_viewer
+):
+    db_session.expire_all()
+    uses = {a.id: a.uses for a in activity_service.list_activities(db_session, admin_viewer)}
+
+    # Peak is in three approved itineraries and one pending one, which does not count
+    assert uses[rc2_data["peak_id"]] == 3
+    assert uses[rc2_data["forest_id"]] == 2
+    assert uses[rc2_data["river_id"]] == 2
