@@ -16,7 +16,7 @@ La guía está pensada para leerse en orden, como un recorrido. Cada página ter
 2. [Generador de itinerarios](/docs/generador): cómo se eligen, ordenan y programan las actividades. Incluye un ejemplo para probar.
 3. [Alternativas en ruta](/docs/alternativas): la red de atracciones y la búsqueda con Dijkstra.
 4. [Modelo de datos](/docs/modelo-de-datos): el diseño de la base de datos.
-5. [Reportes](/docs/reportes): las seis consultas que pide el enunciado.
+5. [Reportes](/docs/reportes): las seis consultas sobre la agencia.
 6. [Arquitectura y calidad](/docs/arquitectura): capas, patrones de diseño, seguridad y pruebas.
 7. [Referencia de la API](/docs/api): todos los endpoints, generados del código y listos para probar.
 8. [Puesta en marcha](/docs/puesta-en-marcha): cómo levantarlo en local y cómo se despliega.

@@ -1,6 +1,6 @@
 # Reportes
 
-El enunciado enumera seis consultas, que son el criterio de evaluación de Bases de Datos. Cada una tiene su pantalla en la sección Reportes, abierta al administrador, a los guías y al jefe de operaciones.
+Astarship ofrece seis consultas sobre lo que pasa en la agencia. Cada una tiene su pantalla en la sección Reportes, abierta al administrador, a los guías y al jefe de operaciones.
 
 ## Lo que ofrece cada reporte
 
@@ -38,4 +38,4 @@ Las consultas viven en `backend/app/repositories/report.py`, en la clase `Report
 | Cliente | `report_service` | Calcula porcentajes, correlaciones y resúmenes, y construye la respuesta. |
 | Consumidor | `/api/reports/rc1` a `rc6` | Comprueba el rol y delega en el servicio. |
 
-Así se puede reescribir una consulta, por ejemplo para optimizarla en SQL, sin tocar el endpoint ni el formato de la respuesta. Es el segundo patrón de diseño que pide RNF-05, junto con Strategy.
+Así se puede reescribir una consulta, por ejemplo para optimizarla en SQL, sin tocar el endpoint ni el formato de la respuesta. Es el segundo patrón de diseño de Astarship, junto con Strategy.

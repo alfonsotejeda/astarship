@@ -21,11 +21,11 @@ Cada petición atraviesa estas capas, de la ruta a la base de datos:
 | Repositorios | `app/repositories` | Las consultas analíticas de los reportes. |
 | Modelos | `app/models` | Las tablas, con SQLAlchemy 2. Las migraciones las aplica Alembic. |
 
-Esta separación es la que pide RNF-04: cambiar cómo se guarda algo no obliga a tocar la ruta, y cambiar una regla no obliga a tocar la base de datos.
+Con esta separación, cambiar cómo se guarda algo no obliga a tocar la ruta, y cambiar una regla no obliga a tocar la base de datos.
 
 ## Patrones de diseño
 
-RNF-05 pide al menos dos patrones implementados y justificados:
+Astarship aplica dos patrones de diseño:
 
 - **Strategy** para el algoritmo de rutas de [Alternativas en ruta](/docs/alternativas): Dijkstra por tiempo o por costo, intercambiable sin tocar el servicio.
 - **Repository** para las consultas de [Reportes](/docs/reportes): el acceso a datos de RC-1 a RC-6, separado del cálculo.
@@ -50,6 +50,6 @@ La interfaz se construye con un juego propio de componentes (botones, tablas, pa
 | --- | --- |
 | Pruebas del backend | pytest, con una cobertura mínima del 92 % que el CI exige. |
 | Pruebas del frontend | Vitest y Testing Library. |
-| Estilo y docstrings | Ruff en el backend, con la regla de docstrings activada (RNF-06), y oxlint en el frontend. |
+| Estilo y docstrings | Ruff en el backend, con la regla de docstrings activada, y oxlint en el frontend. |
 | Integración continua | GitHub Actions ejecuta el lint, las pruebas y el build en cada pull request. |
 | Revisión | Los cambios entran en `main` por pull request. |

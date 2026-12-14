@@ -42,4 +42,4 @@ Algunas reglas no se pueden expresar con llaves foráneas y se comprueban en los
 
 ## La red de atracciones no es una tabla
 
-El enunciado pide que la red de tiempos y costos entre atracciones se gestione fuera del esquema relacional (RNF-02). La base de datos solo guarda las coordenadas de cada atracción, y la red se calcula a partir de ellas. Se explica en [Alternativas en ruta](/docs/alternativas).
+La red de tiempos y costos entre atracciones se gestiona fuera del esquema relacional. La base de datos solo guarda las coordenadas de cada atracción, y la red se calcula a partir de ellas. Se explica en [Alternativas en ruta](/docs/alternativas).

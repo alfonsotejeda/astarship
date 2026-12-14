@@ -25,7 +25,7 @@ export const DOC_PAGES: DocPage[] = [
   { slug: "generador", title: "Generador de itinerarios", summary: "Cómo se eligen y ordenan las actividades", content: generator },
   { slug: "alternativas", title: "Alternativas en ruta", summary: "Dijkstra sobre la red de atracciones", content: alternatives },
   { slug: "modelo-de-datos", title: "Modelo de datos", summary: "Entidades, relaciones y restricciones", content: model },
-  { slug: "reportes", title: "Reportes", summary: "Las seis consultas del enunciado", content: reports },
+  { slug: "reportes", title: "Reportes", summary: "Las seis consultas sobre la agencia", content: reports },
   { slug: "arquitectura", title: "Arquitectura y calidad", summary: "Capas, patrones y pruebas", content: architecture },
   { slug: "api", title: "Referencia de la API", summary: "Todos los endpoints, para probarlos aquí mismo" },
   { slug: "puesta-en-marcha", title: "Puesta en marcha", summary: "Levantarlo en local y desplegarlo", content: setup },

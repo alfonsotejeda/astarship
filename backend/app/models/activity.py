@@ -2,13 +2,14 @@
 
 from datetime import date
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint, func, select
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.db.base import Base
 from app.models.activity_validation import ActivityValidation
+from app.models.itinerary import Itinerary
 from app.models.itinerary_composition import ItineraryComposition
-from app.models.status import ReviewStatus, status_enum
+from app.models.status import ItineraryStatus, ReviewStatus, status_enum
 
 
 class Activity(Base):
@@ -43,6 +44,19 @@ class Activity(Base):
     attraction_id: Mapped[int] = mapped_column(
         ForeignKey("attractions.id", onupdate="CASCADE", ondelete="RESTRICT")
         
+    )
+
+    # Times the activity appears in approved itineraries, counted as RC-2 counts them. A
+    # subquery in the same SELECT, so reading a list of activities adds no queries.
+    uses: Mapped[int] = column_property(
+        select(func.count(ItineraryComposition.itinerary_id))
+        .join(Itinerary, Itinerary.id == ItineraryComposition.itinerary_id)
+        .where(
+            ItineraryComposition.activity_id == id,
+            Itinerary.status == ItineraryStatus.APPROVED,
+        )
+        .correlate_except(ItineraryComposition, Itinerary)
+        .scalar_subquery()
     )
 
     compositions: Mapped[list[ItineraryComposition]] = relationship(cascade="all, delete-orphan")
