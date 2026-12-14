@@ -1,0 +1,43 @@
+.catalog-base__layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.catalog-base__content {
+  flex: 999 1 560px;
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.catalog-base__form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.catalog-base__mono {
+  font: var(--type-data);
+}
+
+/* Away from Cancel and the main action */
+.catalog-base__delete {
+  margin-right: auto;
+}
+
+.catalog-base__toast {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 10;
+}
+
+@media (max-width: 480px) {
+  /* Above the mobile tab bar */
+  .catalog-base__toast {
+    left: var(--space-4);
+    right: var(--space-4);
+    bottom: 88px;
+  }
+}

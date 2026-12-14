@@ -26,6 +26,7 @@ import {
   Sparkles,
   Star,
   Sun,
+  Tags,
   Trash,
   TriangleAlert,
   Users,
@@ -65,6 +66,7 @@ export const ICONS = {
   landmark: Landmark,
   compass: Compass,
   more: Ellipsis,
+  tags: Tags,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

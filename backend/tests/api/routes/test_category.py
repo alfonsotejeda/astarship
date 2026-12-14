@@ -1,5 +1,6 @@
 """Tests for the category routes."""
 
+import pytest
 
 
 def _create_category(client, name="Adventure"):
@@ -167,3 +168,61 @@ def test_delete_category_returns_403_for_non_admin(client, as_user):
         response = client.delete(f"/api/categories/{created['id']}")
 
     assert response.status_code == 403
+
+
+def test_delete_category_returns_409_when_a_package_covers_it(client, db_session):
+    from app.models.coverage import Coverage
+    from app.models.package import Package
+
+    created = _create_category(client, "Covered")
+    package = Package(name="Ruta", destination="La Habana", admin_id=0)
+    db_session.add(package)
+    db_session.flush()
+    db_session.add(Coverage(category_id=created["id"], package_id=package.id))
+    db_session.commit()
+
+    response = client.delete(f"/api/categories/{created['id']}")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Category is still used by packages"
+    assert client.get(f"/api/categories/{created['id']}").status_code == 200
+    assert db_session.get(Coverage, (created["id"], package.id)) is not None
+
+
+def test_delete_category_returns_409_when_an_itinerary_keeps_its_proportion(
+    client, create_itinerary
+):
+    created = _create_category(client, "Proportioned")
+    itinerary_id = create_itinerary(activity_count=4)
+    client.post(
+        f"/api/itineraries/{itinerary_id}/proportion-categories/{created['id']}",
+        json={"value": 40},
+    )
+
+    response = client.delete(f"/api/categories/{created['id']}")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Category is still used by itineraries"
+    assert client.get(f"/api/categories/{created['id']}").status_code == 200
+
+
+@pytest.mark.parametrize("name", ["", "   "])
+def test_create_category_returns_422_on_blank_name(client, name):
+    response = client.post("/api/categories/create", json={"name": name})
+
+    assert response.status_code == 422
+
+
+def test_create_category_trims_the_name(client):
+    response = client.post("/api/categories/create", json={"name": "  Playa  "})
+
+    assert response.status_code == 201
+    assert response.json()["name"] == "Playa"
+
+
+def test_update_category_returns_422_on_blank_name(client):
+    created = _create_category(client, "Keep")
+
+    response = client.put(f"/api/categories/{created['id']}", json={"name": "  "})
+
+    assert response.status_code == 422

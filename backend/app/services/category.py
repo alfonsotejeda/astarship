@@ -1,10 +1,12 @@
 """Category service."""
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.models.activity import Activity
 from app.models.category import Category
+from app.models.coverage import Coverage
+from app.models.proportion_category import ProportionCategory
 from app.schemas.category import CategoryCreate, CategoryUpdate
 
 
@@ -54,12 +56,32 @@ def update_category(db: Session, up_category: Category, data: CategoryUpdate) ->
     return up_category
 
 
+# Rows that point to a category. Packages and itineraries would be deleted along with it
+# (ON DELETE CASCADE), so they block the delete just like activities do
+CATEGORY_USES = {
+    "activities": Activity.category_id,
+    "packages": Coverage.category_id,
+    "itineraries": ProportionCategory.category_id,
+}
+
+
+def category_uses(db: Session, category: Category) -> list[str]:
+    """Return what still uses the category, in the order of CATEGORY_USES."""
+    return [
+        name
+        for name, column in CATEGORY_USES.items()
+        if db.scalar(select(exists().where(column == category.id)))
+    ]
+
+
 def delete_category(db: Session, category: Category) -> None:
-    """delete_category deletes an existing category."""
-    if category.activities:
-        raise ValueError("Cannot delete a category with existing activities")
+    """delete_category deletes a category nothing uses."""
+    uses = category_uses(db, category)
+    if uses:
+        raise ValueError(f"Category is still used by {', '.join(uses)}")
     db.delete(category)
     db.commit()
+
 
 def activities_by_category(db: Session, category_id: int) -> list[Activity]:
     """activities_by_category returns a list of activities for a given category."""
