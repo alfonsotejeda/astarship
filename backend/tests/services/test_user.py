@@ -5,6 +5,7 @@ from sqlalchemy import event
 from app.models.user.admin import Admin
 from app.models.user.tourist import Tourist
 from app.models.user.user import UserRole
+from app.schemas.travel_group import TravelGroupCreate
 from app.schemas.user import (
     AdminCreate,
     GuideCreate,
@@ -15,7 +16,6 @@ from app.schemas.user import (
     UserRead,
     UserUpdate,
 )
-from app.schemas.travel_group import TravelGroupCreate
 from app.services import membership as membership_service
 from app.services import travel_group as travel_group_service
 from app.services import user as user_service
