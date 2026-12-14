@@ -22,15 +22,34 @@ function toOption(option: FieldOption) {
   return typeof option === "string" ? { value: option, label: option } : option;
 }
 
-export function Field({ id, label, hint, error, options, multiline = false, suffix, className, ...rest }: FieldProps) {
+export function Field({
+  id,
+  label,
+  hint,
+  error,
+  options,
+  multiline = false,
+  suffix,
+  className,
+  onChange,
+  ...rest
+}: FieldProps) {
   const messageId = `${id}-message`;
   const message = error ?? hint;
   const classes = ["field", error && "field--invalid", className].filter(Boolean).join(" ");
   const [revealed, setRevealed] = useState(false);
   const isPassword = rest.type === "password";
 
+  // A cleared number field shows the 0 its form stores, and typing after it gave "030": drop the leading zeros
+  const handleChange: ChangeEventHandler<FieldElement> = event => {
+    const input = event.target;
+    if (rest.type === "number" && /^-?0\d/.test(input.value)) input.value = String(Number(input.value));
+    onChange?.(event);
+  };
+
   const controlProps = {
     ...rest,
+    onChange: onChange ? handleChange : undefined,
     id,
     "aria-invalid": error ? true : undefined,
     "aria-describedby": message ? messageId : undefined,
