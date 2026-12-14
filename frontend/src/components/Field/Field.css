@@ -84,6 +84,41 @@
   pointer-events: none;
 }
 
+/* Eye button that shows or hides a password; Edge's own reveal is hidden so there is only one */
+.field__reveal {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--ink-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.field__reveal:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.field__reveal:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.field__reveal:disabled {
+  cursor: not-allowed;
+}
+
+.field__control::-ms-reveal {
+  display: none;
+}
+
 .field__hint {
   font: var(--type-small);
   color: var(--ink-muted);
