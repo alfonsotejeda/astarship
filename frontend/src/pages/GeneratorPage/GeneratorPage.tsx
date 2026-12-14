@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ActivityRow } from "@/components/ActivityRow/ActivityRow";
 import { Alert } from "@/components/Alert/Alert";
@@ -533,9 +533,16 @@ type ResultSectionProps = {
 function ResultSection({ itinerary, types, submitting, onSubmit }: ResultSectionProps) {
   const submitted = itinerary.submitted_date !== null;
   const generatedOn = isToday(itinerary.generated_at) ? "hoy" : `el ${formatDate(itinerary.generated_at)}`;
+  const sectionRef = useRef<HTMLElement>(null);
+
+  // The result renders below the form: bring each new itinerary into view so its criteria are seen at once
+  useEffect(() => {
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    sectionRef.current?.scrollIntoView?.({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  }, [itinerary.id]);
 
   return (
-    <section className="generator__result" aria-labelledby="generator-result-title">
+    <section ref={sectionRef} className="generator__result" aria-labelledby="generator-result-title">
       <div className="generator__result-head">
         <div className="generator__result-text">
           <div className="generator__result-title-row">
@@ -560,21 +567,17 @@ function ResultSection({ itinerary, types, submitting, onSubmit }: ResultSection
         </div>
       </div>
 
-      <div className="generator__columns">
-        <div className="generator__main">
-          {/* Each new itinerary starts on its first day */}
-          <RoutePanel
-            key={itinerary.id}
-            days={itinerary.days}
-            subtitle="Esfuerzo acumulado: bajo 1, medio 2, alto 3 puntos."
-          />
-        </div>
+      <div className="generator__result-columns">
+        {/* Each new itinerary starts on its first day */}
+        <RoutePanel
+          key={itinerary.id}
+          days={itinerary.days}
+          subtitle="Esfuerzo acumulado: bajo 1, medio 2, alto 3 puntos."
+        />
 
-        <div className="generator__side">
-          <Panel>
-            <CriteriaCheck items={toCriteria(itinerary.criteria)} />
-          </Panel>
-        </div>
+        <Panel>
+          <CriteriaCheck items={toCriteria(itinerary.criteria)} />
+        </Panel>
       </div>
     </section>
   );

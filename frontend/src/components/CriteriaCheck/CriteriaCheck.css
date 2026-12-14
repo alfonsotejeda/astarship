@@ -1,4 +1,5 @@
 .criteria-check {
+  container-type: inline-size;
   display: grid;
   gap: var(--space-3);
 }
@@ -123,7 +124,8 @@
   text-align: right;
 }
 
-@media (max-width: 520px) {
+/* In a narrow panel the figures go under the label, so a long label never runs into them */
+@container (max-width: 480px) {
   .criteria-check__item {
     grid-template-columns: 20px minmax(0, 1fr) auto;
   }
