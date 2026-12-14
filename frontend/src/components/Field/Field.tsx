@@ -1,4 +1,6 @@
+import { useState } from "react";
 import type { ChangeEventHandler, InputHTMLAttributes, ReactNode } from "react";
+import { Icon } from "@/components/Icon/Icon";
 import "./Field.css";
 
 export type FieldOption = string | { value: string; label: string };
@@ -24,6 +26,8 @@ export function Field({ id, label, hint, error, options, multiline = false, suff
   const messageId = `${id}-message`;
   const message = error ?? hint;
   const classes = ["field", error && "field--invalid", className].filter(Boolean).join(" ");
+  const [revealed, setRevealed] = useState(false);
+  const isPassword = rest.type === "password";
 
   const controlProps = {
     ...rest,
@@ -46,7 +50,13 @@ export function Field({ id, label, hint, error, options, multiline = false, suff
   } else if (multiline) {
     control = <textarea rows={4} {...controlProps} className="field__control field__control--textarea" />;
   } else {
-    control = <input type="text" {...controlProps} className="field__control" />;
+    control = (
+      <input
+        {...controlProps}
+        type={isPassword && revealed ? "text" : (rest.type ?? "text")}
+        className="field__control"
+      />
+    );
   }
 
   return (
@@ -62,7 +72,22 @@ export function Field({ id, label, hint, error, options, multiline = false, suff
         </label>
       )}
 
-      {suffix ? (
+      {isPassword ? (
+        <div className="field__suffix-wrap">
+          {control}
+          <button
+            type="button"
+            className="field__reveal"
+            aria-label="Mostrar contraseña"
+            aria-pressed={revealed}
+            aria-controls={id}
+            disabled={rest.disabled}
+            onClick={() => setRevealed(shown => !shown)}
+          >
+            <Icon name={revealed ? "eye-off" : "eye"} />
+          </button>
+        </div>
+      ) : suffix ? (
         <div className="field__suffix-wrap">
           {control}
           <span className="field__suffix">{suffix}</span>
