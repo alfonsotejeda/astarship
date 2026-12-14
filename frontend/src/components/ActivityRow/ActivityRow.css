@@ -22,9 +22,9 @@
   background: var(--surface-sunken);
 }
 
-.activity-row--selected,
-.activity-row--selected:hover {
-  background: var(--route-soft);
+/* A thin accent bar, not a tinted row: a whole list of tinted rows read as an error */
+.activity-row--selected {
+  box-shadow: inset 3px 0 0 var(--route);
 }
 
 .activity-row__grip {

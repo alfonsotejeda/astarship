@@ -118,8 +118,24 @@
 }
 
 .generator__result {
+  container-type: inline-size;
   display: grid;
   gap: var(--space-4);
+  scroll-margin-top: var(--space-5);
+}
+
+/* Route and criteria share the width: the criteria need room for their labels and figures */
+.generator__result-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-5);
+}
+
+@container (max-width: 900px) {
+  .generator__result-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .generator__result-head {
