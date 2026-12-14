@@ -267,10 +267,6 @@ export function LoginPage() {
           {!isRegister && (
             <div className="login__options">
               <Checkbox name="keep" label="Mantener la sesión" />
-              {/* TODO: point this at the password-recovery route once it exists. */}
-              <a className="login__link" href="#">
-                ¿Olvidaste la contraseña?
-              </a>
             </div>
           )}
 
