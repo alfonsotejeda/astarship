@@ -19,7 +19,7 @@ Las categorías que se usan para clasificar actividades y armar paquetes se gest
 
 Una categoría que ya usa alguna actividad, paquete o itinerario no se puede borrar, solo renombrar. Si se intenta, la API lo rechaza y dice qué la está usando, para no dejar datos huérfanos.
 
-La misma pantalla muestra los tipos de actividad (visita, excursión y taller), pero solo para consulta: el enunciado los fija y el generador reparte el itinerario entre esos tres.
+La misma pantalla muestra los tipos de actividad (visita, excursión y taller), pero solo para consulta: son fijos y el generador reparte el itinerario entre esos tres.
 
 ## La vida de un itinerario
 
@@ -33,7 +33,7 @@ Un itinerario pasa por varias manos antes de llegar al turista:
 
 ## Permisos por paquete
 
-Un guía no tiene los mismos permisos en todos los paquetes. Para cada paquete se registra si puede **generar**, **validar** o ambas cosas (RF-09). Así, quien añade actividades al banco no tiene por qué ser quien arma el itinerario, tal como describe el enunciado.
+Un guía no tiene los mismos permisos en todos los paquetes. Para cada paquete se registra si puede **generar**, **validar** o ambas cosas (RF-09). Así, quien añade actividades al banco no tiene por qué ser quien arma el itinerario.
 
 ## Reglas que el sistema no deja romper
 

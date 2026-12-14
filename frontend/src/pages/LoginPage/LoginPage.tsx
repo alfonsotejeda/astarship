@@ -184,9 +184,7 @@ export function LoginPage() {
           </p>
         </div>
 
-        <span className="login__credits">
-          Bases de Datos II · Ingeniería de Software · Equipo HAVING Fe
-        </span>
+        <span className="login__credits">Equipo HAVING Fe</span>
       </section>
 
       <main className="login__panel">
@@ -303,13 +301,6 @@ export function LoginPage() {
           <div className="login__demo">
             <Button variant="ghost" icon="compass" onClick={() => navigate("/docs")}>
               Documentación
-            </Button>
-            <Button
-              variant="ghost"
-              icon="layers"
-              onClick={() => navigate("/preview")}
-            >
-              Ver componentes
             </Button>
           </div>
         </form>

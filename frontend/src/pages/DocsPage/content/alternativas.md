@@ -4,7 +4,7 @@ A veces una actividad no puede hacerse a la hora prevista: un museo cierra o llu
 
 ## La red de atracciones
 
-Las atracciones forman una red: cada atracción es un nodo y cada par de atracciones a menos de 50 km está unido por una arista con su tiempo y su costo. El enunciado pide que esta red **no sea una tabla** del esquema relacional (RNF-02), así que se construye a partir de las coordenadas de las atracciones, se guarda en memoria y se vuelve a construir cuando alguien crea, edita o borra una atracción.
+Las atracciones forman una red: cada atracción es un nodo y cada par de atracciones a menos de 50 km está unido por una arista con su tiempo y su costo. Esta red **no es una tabla** del esquema relacional: se construye a partir de las coordenadas de las atracciones, se guarda en memoria y se vuelve a construir cuando alguien crea, edita o borra una atracción.
 
 La distancia es la línea recta entre las dos coordenadas. Con ella, la tarifa decide cómo se va:
 
@@ -17,7 +17,7 @@ La distancia es la línea recta entre las dos coordenadas. Con ella, la tarifa d
 ```widget-tariff
 ```
 
-Los tiempos y costos son estimaciones del proyecto, no datos reales. No se modelan autobuses, porque harían falta líneas y paradas que el sistema no guarda.
+Los tiempos y costos son estimaciones a partir de la distancia, no datos reales. No se modelan autobuses, porque harían falta líneas y paradas que el sistema no guarda.
 
 ## Dijkstra, dos veces
 
