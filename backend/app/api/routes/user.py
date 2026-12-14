@@ -23,15 +23,20 @@ def _get_user_or_404(db: Session, user_id: int):
     return user
 
 
-@router.get("", response_model=list[UserRead], dependencies=[Depends(get_current_user)])
+@router.get("", response_model=list[UserRead], dependencies=[Depends(require_admin)])
 def list_users(db: Session = Depends(get_db)) -> list[UserRead]:
-    """List all users."""
+    """List all users; only an admin, because the list carries every email."""
     return user_service.list_users(db)
 
 
-@router.get("/{user_id}", response_model=UserRead, dependencies=[Depends(get_current_user)])
-def get_user(user_id: int, db: Session = Depends(get_db)) -> UserRead:
-    """Get a single user by id."""
+@router.get("/{user_id}", response_model=UserRead)
+def get_user(
+    user_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserRead:
+    """Get a single user by id: an admin reads anyone, everyone else only themselves."""
+    forbid_acting_for_others(current_user, user_id)
     return _get_user_or_404(db, user_id)
 
 
