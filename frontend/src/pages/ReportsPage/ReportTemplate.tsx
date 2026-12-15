@@ -106,7 +106,7 @@ type ReportTemplateProps = {
   onRetry?: () => void;
 };
 
-// Template Reporte: FilterBar → StatTile → ChartPanel → DataTable
+// Report template: FilterBar → StatTile → ChartPanel → DataTable
 export function ReportTemplate({
   rc,
   filters,

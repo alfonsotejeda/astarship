@@ -1,4 +1,4 @@
-# --- Entorno ---
+# --- Environment ---
 .env
 .env.local
 *.local
@@ -23,9 +23,9 @@ dist-ssr/
 .vite/
 coverage/
 
-# --- Editores ---
-# Con slash y sin "**/" delante, estos patrones solo anclan a la raiz del
-# repo; "**/" los aplica tambien a backend/.vscode y frontend/.vscode.
+# --- Editors ---
+# With a slash and no leading "**/", these patterns only match at the root of
+# the repo; "**/" also applies them to backend/.vscode and frontend/.vscode.
 **/.vscode/*
 !**/.vscode/extensions.json
 .idea/
@@ -35,7 +35,7 @@ coverage/
 .opencode/
 opencode.json
 
-# --- Sistema ---
+# --- System ---
 .DS_Store
 Thumbs.db
 
@@ -44,7 +44,7 @@ Thumbs.db
 npm-debug.log*
 pnpm-debug.log*
 
-# --- LaTeX (solo se versionan .tex y .pdf) ---
+# --- LaTeX (only .tex and .pdf are versioned) ---
 *.aux
 *.fdb_latexmk
 *.fls

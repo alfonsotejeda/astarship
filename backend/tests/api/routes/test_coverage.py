@@ -10,7 +10,7 @@ from app.models.user.admin import Admin
 from app.models.user.tourist import Tourist
 from app.models.user.user import User
 
-BASE = "/api/coverage"  # quita "/api" si tus otras rutas no lo usan
+BASE = "/api/coverage"  # drop "/api" if your other routes do not use it
 
 
 def make_admin(db_session: Session) -> Admin:

@@ -53,8 +53,8 @@ def list_assignments(
 ) -> list[AssignmentRead]:
     """List the tourists an itinerary is assigned to.
 
-    Requiere autenticación; solo puede consultarlo el guía que autorizó el
-    itinerario (dueño) o un admin.
+    Requires authentication; only the guide who owns the itinerary or an admin
+    can read it.
     """
     itinerary = itinerary_service.get_itinerary(db, itinerary_id)
     if itinerary is None:
@@ -71,7 +71,7 @@ def list_tourist_assignments(
 ) -> list[AssignmentRead]:
     """List the itineraries assigned to a tourist.
 
-    Requiere autenticación; solo el propio turista o un admin.
+    Requires authentication; only the tourist themselves or an admin.
     """
     forbid_acting_for_others(user, tourist_id)
     _ensure_tourist_exists(db, tourist_id)

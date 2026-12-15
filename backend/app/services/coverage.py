@@ -24,7 +24,7 @@ def get_package_or_raise(package_id: int, db: Session) -> Package:
     return package
 
 def get_relation(category_id: int, package_id: int, db: Session) -> Coverage:
-    """Devuelve la relación categoría-paquete si existe."""
+    """Return the category-package relation if it exists."""
     return db.get(Coverage, (category_id, package_id))
 
 # Relationhip queries

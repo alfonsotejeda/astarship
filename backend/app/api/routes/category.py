@@ -26,7 +26,7 @@ def list_categories(db: Session = Depends(get_db)) -> list[CategoryRead]:
     return category_sv.list_categories(db)
 
 
-# Probar este endpoint
+# Test this endpoint
 @router.get("/activities_count", response_model=list[tuple[CategoryRead, int]])
 def activities_count_by_categories(db: Session = Depends(get_db)) -> list[tuple[CategoryRead, int]]:
     """Return the count of activities for each category."""
@@ -91,7 +91,7 @@ def delete_category(category_id: int, db: Session = Depends(get_db)) -> None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
 
 
-# Probar este endopoint
+# Test this endpoint
 @router.get("/{category_id}/activities", response_model=list[ActivityRead])
 def activities_by_category(category_id: int, db: Session = Depends(get_db)) -> list[ActivityRead]:
     """Return the activities for a specific category."""

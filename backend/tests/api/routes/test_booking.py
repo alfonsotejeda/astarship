@@ -696,7 +696,7 @@ def test_booking_disappears_when_package_deleted(client, db_session, as_user):
 
 
 # ---------------------------------------------------------------------------
-# Group 7 — Permisos GET /bookings y 404 itinerario inexistente
+# Group 7 — GET /bookings permissions and 404 for a missing itinerary
 # ---------------------------------------------------------------------------
 
 

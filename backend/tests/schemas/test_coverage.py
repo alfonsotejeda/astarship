@@ -1,4 +1,4 @@
-"""Test de Coverage Schema"""
+"""Coverage schema tests."""
 import pytest
 from pydantic import ValidationError
 
@@ -9,11 +9,11 @@ from app.schemas.coverage import (
 )
 
 # ==========================================
-# TESTS PARA: CoverageCreate
+# TESTS FOR: CoverageCreate
 # ==========================================
 
 def test_category_package_create_valid():
-    """Verifica que se pueda crear el esquema con datos válidos."""
+    """The schema can be created with valid data."""
     data = {"category_id": 1, "package_id": 5}
     schema = CoverageCreate(**data)
     
@@ -24,25 +24,25 @@ def test_category_package_create_valid():
 @pytest.mark.parametrize(
     "invalid_data",
     [
-        {"category_id": "no-es-un-entero", "package_id": 5},  # ID de categoría inválido (string)
-        {"category_id": 1, "package_id": "tambien-invalido"},    # ID de paquete inválido (string)
-        {"category_id": 1},                                     # Falta package_id
-        {"package_id": 5},                                      # Falta category_id
-        {},                                                     # Vacío
+        {"category_id": "no-es-un-entero", "package_id": 5},  # Invalid category ID (string)
+        {"category_id": 1, "package_id": "tambien-invalido"},    # Invalid package ID (string)
+        {"category_id": 1},                                     # Missing package_id
+        {"package_id": 5},                                      # Missing category_id
+        {},                                                     # Empty
     ],
 )
 def test_category_package_create_invalid(invalid_data):
-    """Verifica que Pydantic rechace datos incorrectos en la creación."""
+    """Pydantic rejects wrong data on creation."""
     with pytest.raises(ValidationError):
         CoverageCreate(**invalid_data)
 
 
 # ==========================================
-# TESTS PARA: CoverageUpdate
+# TESTS FOR: CoverageUpdate
 # ==========================================
 
 def test_category_package_update_valid():
-    """Verifica el esquema de actualización con datos válidos."""
+    """The update schema accepts valid data."""
     data = {"category_id": 2, "package_id": 10}
     schema = CoverageUpdate(**data)
     
@@ -59,21 +59,21 @@ def test_category_package_update_valid():
     ],
 )
 def test_category_package_update_invalid(invalid_data):
-    """Verifica que Pydantic falle si faltan campos obligatorios o son del tipo incorrecto."""
+    """Pydantic fails if required fields are missing or have the wrong type."""
     with pytest.raises(ValidationError):
         CoverageUpdate(**invalid_data)
 
 
 # ==========================================
-# TESTS PARA: CoverageRead
+# TESTS FOR: CoverageRead
 # ==========================================
 
 def test_category_package_read_from_attributes():
     """
-    Verifica que el esquema de lectura (ORMSchema) pueda construirse 
-    correctamente usando el mapeo de atributos (from_attributes=True o similar).
+    The read schema (ORMSchema) can be built from the attributes
+    of an object (from_attributes=True or similar).
     """
-    # Simulamos un objeto de base de datos (o un objeto plano con atributos)
+    # A fake database object (or a plain object with attributes)
     class FakeDBModel:
         def __init__(self, category_id, package_id):
             self.category_id = category_id
@@ -81,7 +81,7 @@ def test_category_package_read_from_attributes():
 
     db_object = FakeDBModel(category_id=3, package_id=7)
     
-    # Dependiendo de cómo esté configurado tu ORMSchema (en Pydantic v2 usa model_validate)
+    # Depends on how ORMSchema is configured (Pydantic v2 uses model_validate)
     schema = CoverageRead.model_validate(db_object)
 
     assert schema.category_id == 3

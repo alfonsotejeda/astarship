@@ -14,7 +14,7 @@ from app.models.user.guide import Guide
 from app.models.user.operations_manager import OperationsManager
 from app.models.user.user import User
 
-API = "/api"  # quita "/api" si tus otras rutas no lo usan
+API = "/api"  # drop "/api" if your other routes do not use it
 
 
 def url(itinerary_id: int) -> str:

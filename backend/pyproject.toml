@@ -51,10 +51,10 @@ branch = true
 omit = ["app/__init__.py"]
 
 [tool.coverage.report]
-# Baseline revisado en el issue #329: cobertura medida en 98.36% tras cubrir los
-# huecos críticos (rutas de categorías, schemas de alto riesgo, modelos Category y
-# PackageValidation). fail_under se fija en 92% (margen de ~6 puntos para no bloquear
-# trabajo no relacionado) y debe revisarse al alza cuando la cobertura siga subiendo.
+# Baseline reviewed in issue #329: coverage measured at 98.36% after covering the
+# critical gaps (category routes, high-risk schemas, Category and PackageValidation
+# models). fail_under is set to 92% (a margin of ~6 points so unrelated work is not
+# blocked) and should be raised as coverage keeps growing.
 show_missing = true
 fail_under = 92
 exclude_lines = [
