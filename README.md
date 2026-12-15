@@ -153,5 +153,5 @@ Proyecto de Bases de Datos II e Ingeniería de Software, curso 2026–2027, Facu
 | Alfonso Tejeda Rodríguez | [@alfonsotejeda](https://github.com/alfonsotejeda) |
 | Eric Reyes Milián | [@EricReyesMilian](https://github.com/EricReyesMilian) |
 | Kamila Reinoso Asín | [@KamAlien](https://github.com/KamAlien) |
-| Miguel Andrés Cazorla Zamora | [@andr-migue](https://github.com/andr-migue) |
+| Miguel Andrés Cazorla Zamora | [@micaza-dev](https://github.com/micaza-dev) |
 | Reynaldo Guillermo Capdevila Reyes | [@kaizenrg](https://github.com/kaizenrg) |
