@@ -205,3 +205,52 @@
 .login__demo > .button {
   align-self: flex-start;
 }
+
+/* Below the width of both panels they stack: the brand shrinks to a header and the form follows it,
+   instead of centering in a screen of its own and leaving a gap */
+@media (max-width: 1000px) {
+  .login {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+
+  .login__brand {
+    flex: 0 0 auto;
+    min-height: 0;
+    gap: var(--space-5);
+    padding: var(--space-6) var(--space-5);
+  }
+
+  .login__panel {
+    flex: 1 0 auto;
+    min-height: 0;
+    align-items: flex-start;
+    padding: var(--space-6) var(--space-5);
+  }
+}
+
+/* On a phone the whole form has to fit without scrolling */
+@media (max-width: 640px) {
+  .login__brand,
+  .login__panel {
+    padding-block: var(--space-5);
+  }
+
+  .login__route {
+    display: none;
+  }
+
+  .login__pitch {
+    gap: var(--space-3);
+  }
+
+  .login__headline {
+    font-size: 30px;
+    line-height: 36px;
+  }
+
+  .login__lead {
+    font-size: 15px;
+    line-height: 22px;
+  }
+}
