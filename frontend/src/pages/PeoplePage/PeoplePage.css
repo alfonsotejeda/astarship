@@ -70,7 +70,7 @@
   gap: var(--space-3);
 }
 
-/* Guías y permisos */
+/* Guides and permissions */
 
 .people__legend {
   display: grid;
@@ -176,7 +176,7 @@
   background: var(--warn-soft);
 }
 
-/* Turistas y grupos */
+/* Tourists and groups */
 
 .people__columns {
   display: flex;

@@ -36,7 +36,7 @@ def get_package_or_raise(package_id: int, db: Session) -> Package:
         raise LookupError("Package not found")
     return package
 
-# 1) Validaciones de un itinerario, de la más antigua a la más nueva
+# 1) Validations of an itinerary, from oldest to newest.
 def validations_by_itinerary(itinerary_id: int, db: Session) -> list[ItineraryValidation]:
     """Return the validations of an itinerary, oldest first."""
     get_itinerary_or_raise(itinerary_id, db)
@@ -47,7 +47,7 @@ def validations_by_itinerary(itinerary_id: int, db: Session) -> list[ItineraryVa
     )
     return list(db.scalars(stmt))
 
-# 2) Validaciones hechas por un guía.
+# 2) Validations made by a guide.
 def itinerary_by_guide(guide_id: int, db: Session) -> list[ItineraryValidation]:
     """Return the validations made by a guide, oldest first."""
     get_guide_or_raise(guide_id, db)
@@ -59,7 +59,7 @@ def itinerary_by_guide(guide_id: int, db: Session) -> list[ItineraryValidation]:
     )
     return list(db.scalars(stmt))
 
-# 3) Validaciones rechazadas (result == False) con sus observaciones.
+# 3) Rejected validations (result == False) with their observations.
 def get_rejected_validations(db: Session) -> list[ItineraryValidation]:
     """Return every rejected validation, ordered by guide."""
     stmt = (
@@ -69,7 +69,7 @@ def get_rejected_validations(db: Session) -> list[ItineraryValidation]:
     )
     return list(db.scalars(stmt))
 
-# 4) Validaciones dentro de un rango de fechas (between sobre validation_date).
+# 4) Validations within a date range (between on validation_date).
 def get_validations_between(
     start: datetime, end: datetime, db: Session
 ) -> list[ItineraryValidation]:
@@ -81,7 +81,7 @@ def get_validations_between(
     )
     return list(db.scalars(stmt))
 
-# 5) Itinerarios que un guía ha validado, con su paquete.
+# 5) Itineraries a guide has validated, with their package.
 def get_itineraries_by_guide(guide_id: int, db: Session) -> list[tuple[Itinerary, Package | None]]:
     """Return the itineraries validated by a guide, each with its package (or None)."""
     get_guide_or_raise(guide_id, db)
@@ -94,7 +94,7 @@ def get_itineraries_by_guide(guide_id: int, db: Session) -> list[tuple[Itinerary
     )
     return [(itinerary, package) for itinerary, package in db.execute(stmt)]
 
-# 6) Validaciones de los itinerarios de un paquete (join Itinerary y filtro por package_id).
+# 6) Validations of the itineraries of a package (join Itinerary, filter by package_id).
 def itineraries_by_package(package_id: int, db: Session) -> list[ItineraryValidation]:
     """Return the validations of the itineraries that belong to a package, oldest first."""
     get_package_or_raise(package_id, db)
@@ -106,7 +106,7 @@ def itineraries_by_package(package_id: int, db: Session) -> list[ItineraryValida
     )
     return list(db.scalars(stmt))
 
-# 7) Guías que han validado itinerarios de un paquete.
+# 7) Guides who have validated itineraries of a package.
 def validation_itinerary_guide_package(package_id: int, db: Session) -> list[Guide]:
     """Return the distinct guides who validated itineraries of a package."""
     get_package_or_raise(package_id, db)
@@ -119,7 +119,7 @@ def validation_itinerary_guide_package(package_id: int, db: Session) -> list[Gui
     )
     return list(db.scalars(stmt))
 
-# 8) Porcentaje de aprobación por guía: aprobadas entre totales 
+# 8) Approval percentage by guide: approved over total.
 def approval_rate_by_guide(db: Session) -> list[tuple[int, float]]:
     """Return (guide_id, approval percentage) for every guide that has validations."""
     total = func.count()
@@ -131,7 +131,7 @@ def approval_rate_by_guide(db: Session) -> list[tuple[int, float]]:
     )
     return [(guide_id, float(rate)) for guide_id, rate in db.execute(stmt)]
 
-# 9) Cuántas validaciones ha hecho cada guía.
+# 9) How many validations each guide has made.
 def validation_count_by_guide(db: Session) -> list[tuple[int, int]]:
     """Return (guide_id, number of validations) for every guide that has validations."""
     stmt = (
@@ -141,7 +141,7 @@ def validation_count_by_guide(db: Session) -> list[tuple[int, int]]:
     )
     return [(guide_id, total) for guide_id, total in db.execute(stmt)]
 
-# 10) Cuántas validaciones tiene cada itinerario.
+# 10) How many validations each itinerary has.
 def validation_count_by_itinerary(db: Session) -> list[tuple[int, int]]:
     """Return (itinerary_id, number of validations) for every validated itinerary."""
     stmt = (
@@ -151,7 +151,7 @@ def validation_count_by_itinerary(db: Session) -> list[tuple[int, int]]:
     )
     return [(itinerary_id, total) for itinerary_id, total in db.execute(stmt)]
 
-# 11) Crear una validacion
+# 11) Create a validation.
 def create_validation(
     itinerary_id: int, data: ItineraryValidationCreate, db: Session
 ) -> ItineraryValidation:

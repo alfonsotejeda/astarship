@@ -1,4 +1,4 @@
-"""Test de Coverage service."""
+"""Coverage service tests."""
 import pytest
 
 from app.models.category import Category
@@ -19,7 +19,7 @@ from app.services.coverage import (
 
 
 # ==========================================
-# FIXTURE LOCAL DE DATOS DE PRUEBA
+# LOCAL TEST DATA FIXTURE
 # ==========================================
 def make_admin(db_session) -> Admin:
     """Create a user and the admin that extends it."""
@@ -34,7 +34,7 @@ def make_admin(db_session) -> Admin:
 
 @pytest.fixture
 def sample_data(db_session):
-    """Crea categorías y paquetes iniciales usando la sesión global de test."""
+    """Create the initial categories and packages with the global test session."""
     admin = make_admin(db_session)
     cat1 = Category(name="Playa")
     cat2 = Category(name="Montaña")
@@ -53,7 +53,7 @@ def sample_data(db_session):
 
 
 # ==========================================
-# TESTS PARA: Validaciones auxiliares
+# TESTS FOR: Auxiliary validations
 # ==========================================
 
 def test_is_valid_category_success(db_session, sample_data):
@@ -81,7 +81,7 @@ def test_is_valid_package_not_found(db_session):
 
 
 # ==========================================
-# TESTS PARA: create_relation
+# TESTS FOR: create_relation
 # ==========================================
 
 def test_create_relation_success(db_session, sample_data):
@@ -111,7 +111,7 @@ def test_create_relation_invalid_foreign_keys(db_session, sample_data):
     with pytest.raises(LookupError, match="Package not found"):
         create_relation(data_bad_pkg, db_session)
 # ==========================================
-# TESTS PARA: Consultas y Relaciones
+# TESTS FOR: Queries and relations
 # ==========================================
 
 def test_categories_and_packages_by_relation(db_session, sample_data):
@@ -148,7 +148,7 @@ def test_get_relations_list(db_session, sample_data):
 
 
 # ==========================================
-# TESTS PARA: delete_relation
+# TESTS FOR: delete_relation
 # ==========================================
 
 def test_delete_relation_success(db_session, sample_data):

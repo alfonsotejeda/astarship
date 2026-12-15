@@ -29,17 +29,17 @@ class Route:
 
     @property
     def seconds(self) -> float:
-        """Duración total de la ruta en segundos."""
+        """Total duration of the route, in seconds."""
         return sum(leg.seconds for leg in self.legs)
 
     @property
     def cost(self) -> float:
-        """Coste total de la ruta."""
+        """Total cost of the route."""
         return sum(leg.cost for leg in self.legs)
 
     @property
     def meters(self) -> float:
-        """Distancia total de la ruta en metros."""
+        """Total distance of the route, in meters."""
         return sum(leg.meters for leg in self.legs)
 
 
@@ -100,13 +100,13 @@ class DijkstraTimeStrategy:
     """The quickest route to each attraction, the cheapest among equally quick; the default."""
 
     def routes_from(self, network: AttractionNetwork, origin: int) -> dict[int, Route]:
-        """Devuelve la ruta más rápida desde el origen a cada atracción."""
+        """Return the quickest route from the origin to each attraction."""
         return shortest_routes(network, origin, lambda travel: (travel.seconds, travel.cost))
 
 
 class DijkstraCostStrategy:
-    """La ruta más barata a cada atracción, la más rápida entre igual de baratas."""
+    """The cheapest route to each attraction, the quickest among equally cheap."""
 
     def routes_from(self, network: AttractionNetwork, origin: int) -> dict[int, Route]:
-        """Devuelve la ruta más barata desde el origen a cada atracción."""
+        """Return the cheapest route from the origin to each attraction."""
         return shortest_routes(network, origin, lambda travel: (travel.cost, travel.seconds))

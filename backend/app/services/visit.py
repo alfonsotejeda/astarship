@@ -37,7 +37,7 @@ def create_visit(db: Session, data: VisitCreated) -> Visit:
         db.get(Visit, (data.itinerary_id, data.tourist_id, data.assignment_date, data.activity_id))
         is not None
     ):
-        raise ValueError("Visit already registered")  # -> Debemos de cambiar esto
+        raise ValueError("Visit already registered")  # TODO: change this
 
     visit = Visit(**data.model_dump())
     db.add(visit)

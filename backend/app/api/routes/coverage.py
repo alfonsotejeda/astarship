@@ -18,7 +18,7 @@ router = APIRouter(prefix="/coverage", tags=["coverage"])
 
 @router.get("/categories_by_package/{package_id}", response_model= list[CategoryRead])
 def get_categories_by_package(package_id: int, db : Session = Depends(get_db)) -> list[Category]:
-    """Devuelve las categorías de un paquete."""
+    """Return the categories of a package."""
     try: 
         return cp_sv.categories_by_package(package_id, db) 
     except LookupError as error:
@@ -26,7 +26,7 @@ def get_categories_by_package(package_id: int, db : Session = Depends(get_db)) -
 
 @router.get("/packages_by_category/{category_id}", response_model=list[PackageSummary])
 def get_packages_by_category(category_id: int, db: Session = Depends(get_db)) -> list[Package]:
-    """Devuelve los paquetes de una categoría."""
+    """Return the packages of a category."""
     try:
         return cp_sv.packages_by_category(category_id, db)
     except LookupError as error:
@@ -34,7 +34,7 @@ def get_packages_by_category(category_id: int, db: Session = Depends(get_db)) ->
 
 @router.get("/relation", response_model=list[CoverageRead])
 def get_relations(db: Session = Depends(get_db)) -> list[Coverage]:
-    """Devuelve todas las relaciones categoría-paquete."""
+    """Return all the category-package relations."""
     return cp_sv.get_relations(db)
 
 @router.post(
@@ -44,7 +44,7 @@ def get_relations(db: Session = Depends(get_db)) -> list[Coverage]:
     dependencies=[Depends(require_admin)],
 )
 def post_create_rows(data: CoverageCreate, db: Session = Depends(get_db)) -> Coverage:
-    """Crea una relación categoría-paquete."""
+    """Create a category-package relation."""
     try:
         return cp_sv.create_relation(data, db)
     except LookupError as error:
@@ -58,7 +58,7 @@ def post_create_rows(data: CoverageCreate, db: Session = Depends(get_db)) -> Cov
     dependencies=[Depends(require_admin)],
 )
 def delete_relations(category_id: int, package_id: int, db: Session = Depends(get_db)) -> None:
-    """Elimina una relación categoría-paquete."""
+    """Delete a category-package relation."""
     try:
         cp_sv.delete_relation(category_id, package_id, db)
     except LookupError as error:

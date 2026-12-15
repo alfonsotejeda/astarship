@@ -23,8 +23,8 @@ def create_visit(
 ) -> VisitRead:
     """Register a tourist's visit to an activity of an assigned itinerary.
 
-    Solo el propio turista o un admin pueden registrarla:
-    ``forbid_acting_for_others`` sobre ``data.tourist_id``.
+    Only the tourist themselves or an admin can register it:
+    ``forbid_acting_for_others`` on ``data.tourist_id``.
     """
     forbid_acting_for_others(user, data.tourist_id)
     try:
@@ -44,7 +44,7 @@ def list_visit_by_activity(
 ):
     """List the visits of an activity, optionally filtered by status (?status=done).
 
-    Consulta agregada por actividad: requiere autenticación y rol guía o admin.
+    Aggregated by activity: requires authentication and the guide or admin role.
     """
     try:
         return visit_sv.visit_by_activity(db, activity_id, status_param)
@@ -61,7 +61,7 @@ def list_visit_by_tourist(
 ) -> list[VisitRead]:
     """List all the visits of a tourist, optionally filtered by status.
 
-    Solo el propio turista o un admin.
+    Only the tourist themselves or an admin.
     """
     forbid_acting_for_others(user, tourist_id)
     try:
@@ -79,7 +79,7 @@ def list_visit_by_itinerary(
 ):
     """List the visits of an itinerary for all its tourists, optionally filtered by status.
 
-    Consulta agregada por itinerario: requiere autenticación y rol guía o admin.
+    Aggregated by itinerary: requires authentication and the guide or admin role.
     """
     try:
         return visit_sv.visits_by_itinerary(db, itinerary_id, status_param)
@@ -96,7 +96,7 @@ def list_by_dates(
 ) -> list[VisitRead]:
     """List the visits whose assignment date is between two dates (inclusive).
 
-    Consulta agregada por rango de fechas: requiere autenticación y rol guía o admin.
+    Aggregated by date range: requires authentication and the guide or admin role.
     """
     try:
         return visit_sv.visit_between_dates(db, first_date, second_date)
@@ -116,7 +116,7 @@ def get_assignment_rating(
 ):
     """Average rating of the done visits of an assignment (null if there are no ratings).
 
-    Solo el propio turista de la asignación o un admin.
+    Only the tourist of the assignment or an admin.
     """
     forbid_acting_for_others(user, tourist_id)
     try:
@@ -135,7 +135,7 @@ def get_assignment_progress(
 ):
     """Done and skipped counts of an assignment and the activities still without a visit.
 
-    Solo el propio turista de la asignación o un admin.
+    Only the tourist of the assignment or an admin.
     """
     forbid_acting_for_others(user, tourist_id)
     try:
@@ -152,7 +152,7 @@ def get_activity_satisfaction(
 ):
     """Average rating of an activity and how many ratings it has.
 
-    Consulta agregada de satisfacción: requiere autenticación y rol guía o admin.
+    Aggregated satisfaction: requires authentication and the guide or admin role.
     """
     try:
         return visit_sv.activity_satisfaction(db, activity_id)
@@ -167,7 +167,7 @@ def activity_visit_stats(
 ):
     """Visit total, abandonment rate and satisfaction of every activity.
 
-    Estadística agregada de todas las actividades: requiere autenticación y rol guía o admin.
+    Aggregated over all the activities: requires authentication and the guide or admin role.
     """
     return visit_sv.activity_visit_stats(db)
 
@@ -182,7 +182,7 @@ def list_visit_by_assignment(
 ):
     """List the visits of a tourist within an itinerary assignment.
 
-    Solo el propio turista de la asignación o un admin.
+    Only the tourist of the assignment or an admin.
     """
     forbid_acting_for_others(user, tourist_id)
     try:
@@ -203,7 +203,7 @@ def get_visit(
 ) -> VisitRead:
     """Get a visit by its primary key.
 
-    Solo el propio turista de la visita o un admin.
+    Only the tourist of the visit or an admin.
     """
     forbid_acting_for_others(user, tourist_id)
     visit = visit_sv.get_visit(db, itinerary_id, tourist_id, assignment_date, activity_id)
@@ -225,7 +225,7 @@ def update_visit(
 ):
     """Partially update the status, rating or comment of a visit.
 
-    Solo el propio turista de la visita o un admin.
+    Only the tourist of the visit or an admin.
     """
     forbid_acting_for_others(user, tourist_id)
     try:
@@ -251,7 +251,7 @@ def delete_visit(
 ) -> None:
     """Delete a visit.
 
-    Solo el propio turista de la visita o un admin.
+    Only the tourist of the visit or an admin.
     """
     forbid_acting_for_others(user, tourist_id)
     try:

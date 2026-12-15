@@ -58,7 +58,7 @@ def test_list_validations_returns_the_most_recent_first(client, as_user, monkeyp
         first = _validate(client, package_id, "rejected", observations="Needs work")
         assert first.status_code == 201
 
-    # Reabrir el paquete como admin (el PATCH a packages requiere admin)
+    # Reopen the package as admin (PATCH on packages requires admin)
     assert (
         client.patch(f"/api/packages/{package_id}", json={"status": "pending"}).status_code == 200
     )
@@ -68,7 +68,7 @@ def test_list_validations_returns_the_most_recent_first(client, as_user, monkeyp
         second = _validate(client, package_id, "approved")
         assert second.status_code == 201
 
-    # El GET requiere operations_manager
+    # The GET requires operations_manager
     with as_user(manager_id):
         response = client.get(f"/api/packages/{package_id}/validations")
 
@@ -242,22 +242,22 @@ def test_create_validation_integrity_error_returns_409_and_session_stays_healthy
         first = _validate(client, package_id, "approved")
         assert first.status_code == 201
 
-    # Reabrir el paquete como admin (client por defecto es admin) para superar la
-    # guarda ReviewStatus.PENDING y llegar realmente a db.commit().
+    # Reopen the package as admin (the default client is admin) to get past the
+    # ReviewStatus.PENDING guard and really reach db.commit().
     assert (
         client.patch(f"/api/packages/{package_id}", json={"status": "pending"}).status_code == 200
     )
 
     with as_user(manager_id):
-        # Mismo timestamp: colisión real de PK (package_id, manager_id,
-        # validation_date) que dispara IntegrityError en db.commit().
+        # Same timestamp: a real PK collision (package_id, manager_id,
+        # validation_date) that raises IntegrityError in db.commit().
         monkeypatch.setattr("app.models.package_validation._utcnow", lambda: fixed)
         response = _validate(client, package_id, "approved")
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Validation conflicts with an existing record or constraint"
 
-    # La sesión sigue sana: reabrir el paquete como admin y validar con fecha distinta.
+    # The session is still healthy: reopen the package as admin and validate on another date.
     assert (
         client.patch(f"/api/packages/{package_id}", json={"status": "pending"}).status_code == 200
     )

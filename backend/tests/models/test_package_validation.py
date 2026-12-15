@@ -33,13 +33,13 @@ def test_validation_date_defaults_to_now():
 
 
 def test_rejected_requires_observations_check_constraint(db_session, itinerary_owners):
-    """Rechazado sin observations falla el CheckConstraint; con observations guarda OK."""
+    """Rejected without observations fails the CheckConstraint; with observations it saves."""
     from app.schemas.user import OperationsManagerCreate
     from app.services import user as user_service
 
     package_id = itinerary_owners["package_id"]
 
-    # Crear un operations manager para usar como manager_id
+    # Create an operations manager to use as manager_id
     om = user_service.create_user(
         db_session,
         OperationsManagerCreate(
@@ -47,7 +47,7 @@ def test_rejected_requires_observations_check_constraint(db_session, itinerary_o
         ),
     )
 
-    # Rechazado sin observations debe fallar el CheckConstraint
+    # Rejected without observations must fail the CheckConstraint
     rejected = PackageValidation(
         package_id=package_id, manager_id=om.id,
         result=ValidationResult.REJECTED, observations=None,
@@ -57,7 +57,7 @@ def test_rejected_requires_observations_check_constraint(db_session, itinerary_o
         db_session.commit()
     db_session.rollback()
 
-    # Rechazado con observations válidas guarda OK
+    # Rejected with valid observations saves
     rejected_ok = PackageValidation(
         package_id=package_id, manager_id=om.id,
         result=ValidationResult.REJECTED, observations="Too long",
@@ -66,7 +66,7 @@ def test_rejected_requires_observations_check_constraint(db_session, itinerary_o
     db_session.commit()
     assert rejected_ok.validation_date is not None
 
-    # Aprobado sin observations guarda OK
+    # Approved without observations saves
     approved = PackageValidation(
         package_id=package_id, manager_id=om.id,
         result=ValidationResult.APPROVED, observations=None,
