@@ -21,7 +21,7 @@ export function AttractionDrawer({ attraction, attractions, isSaving, onSave, on
   // The others, for reference; clicking them would leave the form
   const nearby = attractions
     .filter(item => item.id !== attraction?.id)
-    .map(item => ({ ...attractionPoint(item), to: undefined }));
+    .map(item => attractionPoint(item));
 
   function save() {
     const form = toForm(draft);

@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useCurrentUser } from "@/app/providers/auth/AuthContext";
 import { ActivityRow } from "@/components/ActivityRow/ActivityRow";
 import { Alert } from "@/components/Alert/Alert";
 import { AttractionMap } from "@/components/AttractionMap/AttractionMap";
+import type { AttractionPageState } from "@/components/AttractionMap/AttractionMap";
 import { Button } from "@/components/Button/Button";
 import { Dialog } from "@/components/Dialog/Dialog";
 import { EmptyState } from "@/components/EmptyState/EmptyState";
@@ -71,10 +72,29 @@ function DetailContent({ attraction }: { attraction: Detail }) {
 
   // The admin edits and deletes; guides only register new ones
   const isAdmin = user.role === "admin";
-  const connected = attractions.data?.filter(item =>
-    attraction.connections.some(connection => connection.attraction_id === item.id),
-  );
-  const points = [attractionPoint(attraction, true), ...(connected ?? []).map(item => attractionPoint(item))];
+  const others = attractions.data?.filter(item => item.id !== attraction.id) ?? [];
+  const points = [attraction, ...others].map(item => attractionPoint(item, true));
+  // The map that opened this page, if it was opened from one
+  const { state }: { state: AttractionPageState } = useLocation();
+  const location = useRef<HTMLDivElement>(null);
+
+  // This page's map starts where that one was and slides to its place. The browser's own view
+  // transitions would do it, but Safari loses the filter of the dark tiles and flashes white
+  useLayoutEffect(() => {
+    const map = location.current?.querySelector(".attraction-map");
+    if (!state || !location.current || !map) return;
+    // That map may have been far down its page, as in an itinerary; here it is at the top
+    window.scrollTo(0, 0);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const box = map.getBoundingClientRect();
+    const x = state.mapCenter.x - box.left - box.width / 2;
+    const y = state.mapCenter.y - box.top - box.height / 2;
+    const slide = location.current.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], {
+      duration: 400,
+      easing: "ease-out",
+    });
+    return () => slide.cancel();
+  }, [state]);
 
   function handleSave(form: AttractionForm) {
     saveAttraction.mutate(
@@ -120,11 +140,19 @@ function DetailContent({ attraction }: { attraction: Detail }) {
         </Alert>
       )}
 
-      <div className="attractions__columns">
+      <div className={state ? "attractions__columns attractions__columns--from-map" : "attractions__columns"}>
         <div className="attractions__main">
-          <Panel title="Ubicación" subtitle="En el centro, la atracción; alrededor, las que se conectan con ella." flush>
-            <AttractionMap points={points} label={`Mapa de ${attraction.name}`} height={360} className="attractions__map" />
-          </Panel>
+          <div ref={location} className="attractions__location">
+            <Panel title="Ubicación" subtitle="En el centro, la atracción; alrededor, las demás." flush>
+              <AttractionMap
+                points={points}
+                focus={{ id: attraction.id, zoom: state?.mapZoom }}
+                label={`Mapa de ${attraction.name}`}
+                height={360}
+                className="attractions__map"
+              />
+            </Panel>
+          </div>
 
           <Panel
             title="Actividades"

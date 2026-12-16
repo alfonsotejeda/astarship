@@ -112,7 +112,7 @@ export function AttractionsList() {
             </Panel>
           ) : (
             <>
-              <Panel title="Mapa" subtitle="Pulsa una atracción para ver su ficha." flush>
+              <Panel title="Mapa" subtitle="Pulsa una atracción para verla de cerca y abrir su ficha." flush>
                 <AttractionMap
                   points={rows.map(item => attractionPoint(item, true))}
                   label="Mapa de las atracciones"
