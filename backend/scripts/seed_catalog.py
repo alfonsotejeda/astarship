@@ -14,7 +14,11 @@ seed creates that admin if it is missing, and the packages are its. Otherwise th
 the first admin in the database. With no admin at all, nothing is seeded and the next start
 tries again.
 
-`scripts/seed_trips.py` follows it, with the itineraries and trips over this catalog.
+`scripts/seed_trips.py` and `scripts/seed_history.py` follow it, with more places, the
+itineraries and the trips.
+
+With ``SEED_GUIDES_PASSWORD`` set (12 characters or more), the guides of those two seeds can
+log in with it. Without it, their accounts stay closed.
 
 A failure never stops the API from starting: the seed rolls back, says why and exits.
 
@@ -452,9 +456,15 @@ CITIES = [HAVANA, TRINIDAD, VINALES]
 
 def main() -> None:
     """Seed the catalog and its trips; a failure is reported but never stops the API."""
-    from scripts import seed_trips  # here, because it imports this module
+    from scripts import seed_history, seed_trips  # here, because they import this module
 
-    for name, step in (("Catalog", seed), ("Trips", seed_trips.seed)):
+    steps = (
+        ("Catalog", seed),
+        ("Trips", seed_trips.seed),
+        ("History", seed_history.seed),
+        ("Guide access", seed_history.open_guide_accounts),
+    )
+    for name, step in steps:
         db = SessionLocal()
         try:
             print(step(db))

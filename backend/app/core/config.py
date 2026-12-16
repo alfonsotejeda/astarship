@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     seed_admin_name: str = "Administración Astarship"
     seed_admin_email: str | None = None
     seed_admin_password: str | None = None
+    # Password of the seeded guides (scripts/seed_history.py); without it no one can log in as them
+    seed_guides_password: str | None = None
 
     @model_validator(mode="after")
     def _refuse_the_default_key_in_production(self) -> "Settings":

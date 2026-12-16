@@ -79,9 +79,9 @@ Stops = list[tuple[int, time, Activity]]
 
 def seed(db: Session) -> str:
     """Seed the places, itineraries and trips once, commit, and say what was done."""
-    if _user(db, MANAGER_EMAIL) is not None:
+    if user_by_email(db, MANAGER_EMAIL) is not None:
         return "Trips already seeded; nothing to do."
-    app_guide = _user(db, APP_GUIDE_EMAIL)
+    app_guide = user_by_email(db, APP_GUIDE_EMAIL)
     admin = db.scalars(select(Admin).order_by(Admin.id).limit(1)).first()
     if app_guide is None or admin is None:
         return "Trips not seeded: the catalog has to be there first."
@@ -98,14 +98,14 @@ def seed(db: Session) -> str:
     )
     db.flush()
     tourists = _add_groups(db, author.id)
-    _add_places(db, [*PLACES, *(p for city in NEW_CITIES for p in city.places)], app_guide.id)
+    add_places(db, [*PLACES, *(p for city in NEW_CITIES for p in city.places)], app_guide.id)
     _add_pending_activities(db, author.id)
     for city in NEW_CITIES:
-        _add_package(
+        add_package(
             db, city.package, city.destination, city.categories, admin.id, manager_id=manager.id
         )
-    _add_package(db, HEMINGWAY[0], "La Habana", HEMINGWAY[1], admin.id, manager_id=manager.id)
-    _add_package(db, GREEN_HAVANA[0], "La Habana", GREEN_HAVANA[1], admin.id, manager_id=None)
+    add_package(db, HEMINGWAY[0], "La Habana", HEMINGWAY[1], admin.id, manager_id=manager.id)
+    add_package(db, GREEN_HAVANA[0], "La Habana", GREEN_HAVANA[1], admin.id, manager_id=None)
 
     authorized: set[int] = set()
     added = 0
@@ -122,7 +122,7 @@ def seed(db: Session) -> str:
                     Authorization(guide_id=reviewer.id, package_id=package.id, can_validate=True),
                 ]
             )
-        itinerary = _add_itinerary(db, route, package.id, stops, author.id)
+        itinerary = add_itinerary(db, route, package.id, stops, author.id)
         _add_reviews(db, itinerary, reviewer.id, manager.id)
         for trip in route.trips:
             _add_trip(db, itinerary, trip, tourists[trip.tourist], admin.id, stops)
@@ -132,7 +132,8 @@ def seed(db: Session) -> str:
     return f"Trips of Cuba seeded: {added} itineraries."
 
 
-def _user(db: Session, email: str) -> User | None:
+def user_by_email(db: Session, email: str) -> User | None:
+    """Return the user with that email, or None."""
     return db.scalars(select(User).where(User.email == email)).first()
 
 
@@ -153,12 +154,14 @@ def _category_ids(db: Session) -> dict[str, int]:
     return {category.name: category.id for category in db.scalars(select(Category))}
 
 
-def _days_ago(days: int) -> date:
+def days_ago(days: int) -> date:
+    """Return the date that many days ago."""
     return date.today() - timedelta(days=days)
 
 
-def _moment(days_ago: int) -> datetime:
-    return datetime.combine(_days_ago(days_ago), time(10), tzinfo=UTC)
+def moment(days: int) -> datetime:
+    """Return ten in the morning, that many days ago."""
+    return datetime.combine(days_ago(days), time(10), tzinfo=UTC)
 
 
 def _new_user(db: Session, name: str, email: str) -> User:
@@ -169,7 +172,7 @@ def _new_user(db: Session, name: str, email: str) -> User:
     return user
 
 
-def _email(name: str) -> str:
+def email_of(name: str) -> str:
     """Turn «Óscar Peña» into oscar.pena.viaje@astarship.dev."""
     plain = unicodedata.normalize("NFD", name).encode("ascii", "ignore").decode()
     return f"{plain.lower().replace(' ', '.')}.viaje@astarship.dev"
@@ -183,7 +186,7 @@ def _add_groups(db: Session, guide_id: int) -> dict[str, int]:
         db.add(group)
         db.flush()
         for name, age in members.items():
-            user = _new_user(db, name, _email(name))
+            user = _new_user(db, name, email_of(name))
             db.add(Tourist(id=user.id, age=age))
             db.flush()
             db.add(Membership(tourist_id=user.id, travel_group_id=group.id))
@@ -192,7 +195,7 @@ def _add_groups(db: Session, guide_id: int) -> dict[str, int]:
     return tourists
 
 
-def _add_places(db: Session, places: list[Place], guide_id: int) -> None:
+def add_places(db: Session, places: list[Place], guide_id: int) -> None:
     """Add the attractions and activities that are not there yet."""
     categories = _category_ids(db)
     for place in places:
@@ -255,7 +258,7 @@ def _new_activity(
     )
 
 
-def _add_package(
+def add_package(
     db: Session,
     name: str,
     destination: str,
@@ -285,19 +288,26 @@ def _add_package(
             PackageValidation(
                 package_id=package.id,
                 manager_id=manager_id,
-                validation_date=_moment(PACKAGE_REVIEWED),
+                validation_date=moment(PACKAGE_REVIEWED),
                 result=ValidationResult.APPROVED,
             )
         )
     db.flush()
 
 
-def _add_itinerary(
-    db: Session, route: Route, package_id: int, stops: Stops, guide_id: int
+def add_itinerary(
+    db: Session,
+    route: Route,
+    package_id: int,
+    stops: Stops,
+    guide_id: int,
+    created_days_ago: int | None = None,
 ) -> Itinerary:
-    """Add an itinerary with its parameters and stops; the approved ones are older."""
-    approved = route.status is ItineraryStatus.APPROVED
-    created = _days_ago(CREATED if approved else RECENTLY_CREATED)
+    """Add an itinerary with its parameters and stops; by default the approved ones are older."""
+    if created_days_ago is None:
+        approved = route.status is ItineraryStatus.APPROVED
+        created_days_ago = CREATED if approved else RECENTLY_CREATED
+    created = days_ago(created_days_ago)
     itinerary = Itinerary(
         creation_date=created,
         submitted_date=created,
@@ -338,7 +348,7 @@ def _add_reviews(db: Session, itinerary: Itinerary, guide_id: int, manager_id: i
         ItineraryValidation(
             itinerary_id=itinerary.id,
             guide_id=guide_id,
-            validation_date=_moment(VALIDATED if approved else RECENTLY_VALIDATED),
+            validation_date=moment(VALIDATED if approved else RECENTLY_VALIDATED),
             result=not rejected,
             observations=REJECTION if rejected else "Buen ritmo y buen reparto del esfuerzo.",
         )
@@ -348,7 +358,7 @@ def _add_reviews(db: Session, itinerary: Itinerary, guide_id: int, manager_id: i
             ItineraryApproval(
                 itinerary_id=itinerary.id,
                 manager_id=manager_id,
-                approval_date=_moment(APPROVED),
+                approval_date=moment(APPROVED),
                 result=ApprovalResult.APPROVED,
             )
         )
@@ -359,7 +369,7 @@ def _add_trip(
     db: Session, itinerary: Itinerary, trip: Trip, tourist_id: int, admin_id: int, stops: Stops
 ) -> None:
     """Add a finished trip with its booking, the visit to each stop and the change asked for."""
-    start = _days_ago(trip.days_ago)
+    start = days_ago(trip.days_ago)
     db.add(
         Booking(
             tourist_id=tourist_id,
