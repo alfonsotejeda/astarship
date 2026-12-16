@@ -74,3 +74,31 @@ class ActivityRead(ORMSchema):
     author_name: str = Field(validation_alias=AliasPath("guide", "user", "name"))
     uses: int = 0  # times in approved itineraries, as RC-2 counts them
     last_validation: LastValidation | None = None
+
+class DuplicateWarning(ORMSchema):
+    """An existing activity whose name looks like the one just created."""
+
+    id: int
+    name: str
+    status: ReviewStatus
+
+
+class ActivityCreateResponse(ActivityRead):
+    """The new activity plus a warning with the similar ones in it attraction (RF-06)."""
+
+    possible_duplicates: list[DuplicateWarning] = []
+
+
+class ActivityMerge(BaseModel):
+    """Activity that stays after a merge."""
+
+    into: int
+
+
+class DuplicatePair(BaseModel):
+    """Two activities of the same attraction with similar names."""
+
+    pair: str
+    similarity: float
+    first: ActivityRead
+    second: ActivityRead
