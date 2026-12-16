@@ -19,22 +19,40 @@
   cursor: crosshair;
 }
 
+/* Leaflet hides each tile until it loads, which leaves the map blank for a moment even when the
+   browser already has them */
+.attraction-map--continued .leaflet-tile {
+  visibility: inherit;
+}
+
+/* Only these properties: Leaflet moves the dots with transform, which must not lag behind */
+.attraction-map__dot {
+  box-sizing: border-box;
+  border: 2px solid var(--surface-raised);
+  border-radius: 50%;
+  background: var(--ink-muted);
+  box-shadow: var(--shadow-raised);
+  transition-property: width, height, margin, background-color, box-shadow;
+  transition-duration: 0.3s;
+}
+
+.attraction-map__dot--highlighted {
+  background: var(--route);
+}
+
+/* The selected one: bigger, in another colour and with a thin ring */
+.attraction-map__dot--selected {
+  border-width: 3px;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--route);
+}
+
+.attraction-map__dot--picked,
+.attraction-map__dot--detour {
+  background: var(--destination);
+}
+
 /* Leaflet sets these as SVG attributes; CSS takes precedence and follows the theme */
-.attraction-map__marker {
-  stroke: var(--surface-raised);
-  stroke-width: 2;
-  fill: var(--ink-muted);
-  fill-opacity: 1;
-}
-
-.attraction-map__marker--highlighted {
-  fill: var(--route);
-}
-
-.attraction-map__marker--picked {
-  fill: var(--destination);
-}
-
 .attraction-map__route {
   stroke: var(--route);
   stroke-width: 3;
@@ -49,8 +67,50 @@
   fill: none;
 }
 
-.attraction-map__marker--detour {
-  fill: var(--destination);
+.attraction-map .leaflet-overlay-pane,
+.attraction-map .leaflet-detour-pane path {
+  transition: opacity 0.2s;
+}
+
+.attraction-map__canvas--flying .leaflet-overlay-pane,
+.attraction-map__canvas--flying .leaflet-detour-pane path {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attraction-map__dot,
+  .attraction-map .leaflet-overlay-pane,
+  .attraction-map .leaflet-detour-pane path {
+    transition: none;
+  }
+}
+
+/* What is selected, beside the zoom buttons and above Leaflet's controls (1000) */
+.attraction-map__card {
+  position: absolute;
+  top: 10px;
+  left: 56px;
+  z-index: 1001;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(100% - 66px);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-overlay);
+}
+
+.attraction-map__actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.attraction-map__name {
+  font: var(--type-body-strong);
+  color: var(--ink);
 }
 
 /* Leaflet's controls and tooltips come in fixed white; these follow the theme */

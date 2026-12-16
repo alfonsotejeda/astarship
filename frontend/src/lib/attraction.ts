@@ -54,7 +54,7 @@ export function attractionPoint(attraction: Attraction, highlighted = false): Ma
     lat: attraction.latitude,
     lng: attraction.longitude,
     label: attraction.name,
-    to: `/attractions/${attraction.id}`,
+    attractionId: attraction.id,
     highlighted,
   };
 }
@@ -70,7 +70,7 @@ export function stopPoints(stops: ItineraryStop[], attractions: Attraction[], cu
         lat: attraction.latitude,
         lng: attraction.longitude,
         label: `${stop.activity_name} · ${attraction.name}`,
-        to: `/attractions/${attraction.id}`,
+        attractionId: attraction.id,
         highlighted: currentId === undefined || stop.activity_id === currentId,
       },
     ];
@@ -100,7 +100,7 @@ export function routePoints(fromId: number, route: AttractionRoute, attractions:
         lat: attraction.latitude,
         lng: attraction.longitude,
         label: index === 0 ? `Sale de ${attraction.name}` : attraction.name,
-        to: `/attractions/${attraction.id}`,
+        attractionId: attraction.id,
         highlighted: index === ids.length - 1,
       },
     ];

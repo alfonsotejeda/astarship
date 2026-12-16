@@ -25,7 +25,7 @@ describe("routePoints", () => {
 
     expect(points.map(point => point.label)).toEqual(["Sale de Museo", "Plaza", "Galería"]);
     expect(points.map(point => point.highlighted)).toEqual([false, false, true]);
-    expect(points[2]).toMatchObject({ lat: 23.03, lng: -82.03, to: "/attractions/3" });
+    expect(points[2]).toMatchObject({ lat: 23.03, lng: -82.03, attractionId: 3 });
   });
 
   it("is only the starting point when the alternative is where the group already is", () => {

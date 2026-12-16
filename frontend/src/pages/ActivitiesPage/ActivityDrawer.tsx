@@ -350,7 +350,7 @@ function NewAttractionDialog({ attractions, onCreated, onClose }: NewAttractionD
         onChange={setDraft}
         showErrors={showErrors}
         // Only for reference: leaving the dialog would lose the activity being described
-        nearby={attractions.map(item => ({ ...attractionPoint(item), to: undefined }))}
+        nearby={attractions.map(item => attractionPoint(item))}
       />
     </Dialog>
   );

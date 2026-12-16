@@ -26,6 +26,29 @@
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 
+/* Over the rest of the page while it slides from the map that opened it */
+.attractions__location {
+  position: relative;
+  z-index: 1;
+}
+
+.attractions__columns--from-map .attractions__side,
+.attractions__columns--from-map .attractions__location ~ * {
+  animation: attractions-appear 0.4s ease-out;
+}
+
+@keyframes attractions-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attractions__columns--from-map * {
+    animation: none;
+  }
+}
+
 .attractions__activities {
   display: grid;
   gap: var(--space-2);

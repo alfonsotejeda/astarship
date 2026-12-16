@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Activity } from "./activities";
 import { request } from "./client";
 import type { TravelMode } from "./trips";
@@ -89,8 +89,18 @@ export function useAttractions() {
   return useQuery({ queryKey: ["attractions"], queryFn: getAttractions });
 }
 
+function attractionQuery(id: number) {
+  return queryOptions({ queryKey: ["attractions", id], queryFn: () => getAttraction(id) });
+}
+
 export function useAttraction(id: number) {
-  return useQuery({ queryKey: ["attractions", id], queryFn: () => getAttraction(id) });
+  return useQuery(attractionQuery(id));
+}
+
+// Asks for an attraction before its page is opened, so that it opens without waiting
+export function usePrefetchAttraction() {
+  const queryClient = useQueryClient();
+  return (id: number) => void queryClient.prefetchQuery(attractionQuery(id));
 }
 
 // Only asks once the guide has typed a window the API accepts (minutes >= 1)
