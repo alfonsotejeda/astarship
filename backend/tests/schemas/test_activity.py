@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.activity import ActivityCreate, ActivityUpdate
+from app.schemas.activity import ActivityCreate, ActivityMerge, ActivityUpdate
 
 REFS = {"activity_type_code": "HIKE", "category_id": 1, "attraction_id": 3}
 
@@ -60,3 +60,12 @@ def test_update_rejects_non_positive_duration():
 def test_update_rejects_explicit_null(field):
     with pytest.raises(ValidationError):
         ActivityUpdate(**{field: None})
+
+
+def test_merge_requires_the_activity_to_keep():
+    with pytest.raises(ValidationError):
+        ActivityMerge()
+
+
+def test_merge_accepts_the_activity_to_keep():
+    assert ActivityMerge(into=3).into == 3

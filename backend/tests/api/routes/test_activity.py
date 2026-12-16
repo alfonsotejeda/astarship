@@ -1,12 +1,17 @@
 """Tests for the activity routes."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 
 import pytest
+from sqlalchemy import func, select
 
+from app.models.activity import Activity
+from app.models.activity_duplicate_dismissal import ActivityDuplicateDismissal
 from app.models.activity_validation import ActivityValidation
-from app.models.status import ValidationResult
+from app.models.itinerary_composition import ItineraryComposition
+from app.models.status import ReviewStatus, ValidationResult
 from app.schemas.user import AdminCreate
+from app.services import activity as activity_service
 from app.services import user as user_service
 
 
@@ -425,3 +430,300 @@ def test_rejected_activity_shows_why_it_was_rejected(client, insert_activity, re
     assert last["reviewer_name"] == "Ana"
     assert last["result"] == "rejected"
     assert last["observations"] == "Duplicate of the castle tour"
+
+
+# --- duplicated activities (RF-06, RN-03) --------------------------------------------------
+
+
+def _other_attraction(client):
+    """Id of a second attraction."""
+    return client.post(
+        "/api/attractions",
+        json={"name": "Catedral", "address": "Av. 2", "latitude": 23.13, "longitude": -82.36},
+    ).json()["id"]
+
+
+def _place(db_session, itinerary_id, activity_id, order=1):
+    db_session.add(
+        ItineraryComposition(
+            itinerary_id=itinerary_id,
+            activity_id=activity_id,
+            order=order,
+            day=1,
+            start_time=time(9, 0),
+        )
+    )
+    db_session.commit()
+
+
+def _dismissals(db_session):
+    return db_session.scalar(select(func.count()).select_from(ActivityDuplicateDismissal))
+
+
+def test_create_activity_warns_about_a_similar_one_in_the_same_attraction(
+    client, as_guide, refs, approve_activity
+):
+    existing = _create(client, as_guide, refs, name="Visita al museo").json()
+    approve_activity(existing["id"])
+
+    response = _create(client, as_guide, refs, name="Visita al museo.")
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "pending"
+    assert body["possible_duplicates"] == [
+        {"id": existing["id"], "name": "Visita al museo", "status": "approved"}
+    ]
+
+
+def test_create_activity_warns_about_a_pending_one_of_the_same_guide(client, as_guide, refs):
+    first = _create(client, as_guide, refs, name="Visita al museo").json()
+
+    response = _create(client, as_guide, refs, name="Visita al museo.")
+
+    assert response.json()["possible_duplicates"] == [
+        {"id": first["id"], "name": "Visita al museo", "status": "pending"}
+    ]
+
+
+def test_create_activity_without_similar_ones_has_no_warning(client, as_guide, refs):
+    _create(client, as_guide, refs, name="Visita al museo")
+
+    response = _create(client, as_guide, refs, name="Paseo en bote")
+
+    assert response.status_code == 201
+    assert response.json()["possible_duplicates"] == []
+
+
+def test_create_activity_ignores_similar_ones_of_another_attraction(client, as_guide, refs):
+    other = _other_attraction(client)
+    _create(client, as_guide, refs, name="Visita al museo", attraction_id=other)
+
+    response = _create(client, as_guide, refs, name="Visita al museo.")
+
+    assert response.json()["possible_duplicates"] == []
+
+
+def test_create_activity_does_not_reveal_pending_ones_of_other_guides(
+    client, as_guide, as_user, refs, other_guide_id
+):
+    _create(client, as_guide, refs, name="Visita al museo")
+    payload = {
+        "name": "Visita al museo.",
+        "effort_level": 3,
+        "duration": 90,
+        **{k: v for k, v in refs.items() if k != "guide_id"},
+    }
+
+    with as_user(other_guide_id):
+        response = client.post("/api/activities", json=payload)
+
+    assert response.status_code == 201
+    assert response.json()["possible_duplicates"] == []
+
+
+def test_list_duplicates_returns_the_suspicious_pairs(client, as_guide, refs):
+    first = _create(client, as_guide, refs, name="Visita al museo").json()
+    second = _create(client, as_guide, refs, name="Visita al museo.").json()
+    _create(client, as_guide, refs, name="Paseo en bote")
+
+    response = client.get("/api/activities/duplicates")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body) == 1
+    assert body[0]["pair"] == f"{first['id']}-{second['id']}"
+    assert body[0]["similarity"] >= activity_service.SIMILARITY_THRESHOLD
+    assert body[0]["first"]["id"] == first["id"]
+    assert body[0]["second"]["id"] == second["id"]
+    assert body[0]["first"]["attraction_name"] == "Malecón"
+
+
+def test_list_duplicates_does_not_pair_activities_of_different_attractions(
+    client, as_guide, refs
+):
+    other = _other_attraction(client)
+    _create(client, as_guide, refs, name="Visita al museo")
+    _create(client, as_guide, refs, name="Visita al museo.", attraction_id=other)
+
+    assert client.get("/api/activities/duplicates").json() == []
+
+
+def test_list_duplicates_leaves_out_rejected_activities(client, as_guide, refs, db_session):
+    _create(client, as_guide, refs, name="Visita al museo")
+    rejected = _create(client, as_guide, refs, name="Visita al museo.").json()
+    db_session.get(Activity, rejected["id"]).status = ReviewStatus.REJECTED
+    db_session.commit()
+
+    assert client.get("/api/activities/duplicates").json() == []
+
+
+def test_list_duplicates_returns_403_for_a_guide(client, as_guide):
+    with as_guide():
+        response = client.get("/api/activities/duplicates")
+
+    assert response.status_code == 403
+
+
+def test_dismiss_removes_the_pair_from_the_list(client, as_guide, refs):
+    first = _create(client, as_guide, refs, name="Visita al museo").json()
+    second = _create(client, as_guide, refs, name="Visita al museo.").json()
+    url = f"/api/activities/duplicates/{first['id']}-{second['id']}/dismiss"
+
+    response = client.post(url)
+
+    assert response.status_code == 204
+    assert client.get("/api/activities/duplicates").json() == []
+
+
+def test_dismiss_accepts_the_ids_in_any_order_and_twice(client, as_guide, refs, db_session):
+    first = _create(client, as_guide, refs, name="Visita al museo").json()
+    second = _create(client, as_guide, refs, name="Visita al museo.").json()
+
+    one = client.post(f"/api/activities/duplicates/{second['id']}-{first['id']}/dismiss")
+    two = client.post(f"/api/activities/duplicates/{first['id']}-{second['id']}/dismiss")
+
+    assert one.status_code == 204
+    assert two.status_code == 204
+    assert _dismissals(db_session) == 1
+
+
+def test_dismiss_returns_422_for_a_malformed_pair(client):
+    assert client.post("/api/activities/duplicates/abc/dismiss").status_code == 422
+    assert client.post("/api/activities/duplicates/1-2-3/dismiss").status_code == 422
+
+
+def test_dismiss_returns_409_for_the_same_activity_twice(client, as_guide, refs):
+    activity = _create(client, as_guide, refs, name="Visita al museo").json()
+    pair = f"{activity['id']}-{activity['id']}"
+
+    response = client.post(f"/api/activities/duplicates/{pair}/dismiss")
+
+    assert response.status_code == 409
+
+
+def test_dismiss_returns_404_for_a_missing_activity(client):
+    assert client.post("/api/activities/duplicates/998-999/dismiss").status_code == 404
+
+
+def test_dismiss_returns_403_for_a_guide(client, as_guide, refs):
+    first = _create(client, as_guide, refs, name="Visita al museo").json()
+    second = _create(client, as_guide, refs, name="Visita al museo.").json()
+    pair = f"{first['id']}-{second['id']}"
+
+    with as_guide():
+        response = client.post(f"/api/activities/duplicates/{pair}/dismiss")
+
+    assert response.status_code == 403
+
+
+def test_merge_moves_the_uses_and_deletes_the_other_activity(
+    client, as_guide, refs, approve_activity, db_session, itinerary_of
+):
+    keep = _create(client, as_guide, refs, name="Visita al museo").json()
+    drop = _create(client, as_guide, refs, name="Visita al museo.").json()
+    approve_activity(keep["id"])
+    itinerary_id = itinerary_of(refs["guide_id"])
+    _place(db_session, itinerary_id, drop["id"])
+
+    response = client.post(f"/api/activities/{drop['id']}/merge", json={"into": keep["id"]})
+
+    assert response.status_code == 200
+    assert response.json()["id"] == keep["id"]
+    assert client.get(f"/api/activities/{drop['id']}").status_code == 404
+    assert db_session.get(ItineraryComposition, (itinerary_id, keep["id"])) is not None
+    assert db_session.get(ItineraryComposition, (itinerary_id, drop["id"])) is None
+
+
+def test_merge_removes_the_dismissed_pairs_of_the_deleted_activity(
+    client, as_guide, refs, approve_activity, db_session
+):
+    keep = _create(client, as_guide, refs, name="Visita al museo").json()
+    drop = _create(client, as_guide, refs, name="Visita al museo.").json()
+    approve_activity(keep["id"])
+    client.post(f"/api/activities/duplicates/{keep['id']}-{drop['id']}/dismiss")
+
+    response = client.post(f"/api/activities/{drop['id']}/merge", json={"into": keep["id"]})
+
+    assert response.status_code == 200
+    assert _dismissals(db_session) == 0
+
+
+def test_merge_returns_409_when_both_are_in_the_same_itinerary(
+    client, as_guide, refs, approve_activity, db_session, itinerary_of
+):
+    keep = _create(client, as_guide, refs, name="Visita al museo").json()
+    drop = _create(client, as_guide, refs, name="Visita al museo.").json()
+    approve_activity(keep["id"])
+    itinerary_id = itinerary_of(refs["guide_id"])
+    _place(db_session, itinerary_id, keep["id"], order=1)
+    _place(db_session, itinerary_id, drop["id"], order=2)
+
+    response = client.post(f"/api/activities/{drop['id']}/merge", json={"into": keep["id"]})
+
+    assert response.status_code == 409
+    assert str(itinerary_id) in response.json()["detail"]
+    assert client.get(f"/api/activities/{drop['id']}").status_code == 200
+
+
+def test_merge_returns_409_into_an_activity_that_is_not_approved(client, as_guide, refs):
+    keep = _create(client, as_guide, refs, name="Visita al museo").json()
+    drop = _create(client, as_guide, refs, name="Visita al museo.").json()
+
+    response = client.post(f"/api/activities/{drop['id']}/merge", json={"into": keep["id"]})
+
+    assert response.status_code == 409
+
+
+def test_merge_returns_409_into_itself(client, as_guide, refs, approve_activity):
+    activity = _create(client, as_guide, refs, name="Visita al museo").json()
+    approve_activity(activity["id"])
+
+    response = client.post(
+        f"/api/activities/{activity['id']}/merge", json={"into": activity["id"]}
+    )
+
+    assert response.status_code == 409
+
+
+def test_merge_returns_409_for_activities_of_different_attractions(
+    client, as_guide, refs, approve_activity
+):
+    other = _other_attraction(client)
+    keep = _create(client, as_guide, refs, name="Visita al museo").json()
+    drop = _create(client, as_guide, refs, name="Visita al museo.", attraction_id=other).json()
+    approve_activity(keep["id"])
+
+    response = client.post(f"/api/activities/{drop['id']}/merge", json={"into": keep["id"]})
+
+    assert response.status_code == 409
+
+
+def test_merge_returns_404_for_a_missing_activity(client, as_guide, refs, approve_activity):
+    keep = _create(client, as_guide, refs, name="Visita al museo").json()
+    approve_activity(keep["id"])
+
+    missing_source = client.post("/api/activities/999999/merge", json={"into": keep["id"]})
+    missing_target = client.post(f"/api/activities/{keep['id']}/merge", json={"into": 999999})
+
+    assert missing_source.status_code == 404
+    assert missing_target.status_code == 404
+
+
+def test_merge_returns_422_without_the_activity_to_keep(client, as_guide, refs):
+    activity = _create(client, as_guide, refs, name="Visita al museo").json()
+
+    response = client.post(f"/api/activities/{activity['id']}/merge", json={})
+
+    assert response.status_code == 422
+
+
+def test_merge_returns_403_for_a_guide(client, as_guide, refs, approve_activity):
+    keep = _create(client, as_guide, refs, name="Visita al museo").json()
+    drop = _create(client, as_guide, refs, name="Visita al museo.").json()
+    approve_activity(keep["id"])
+
+    with as_guide():
+        response = client.post(f"/api/activities/{drop['id']}/merge", json={"into": keep["id"]})
+
+    assert response.status_code == 403
