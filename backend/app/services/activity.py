@@ -1,13 +1,20 @@
 """Activity service."""
 
-from sqlalchemy import ColumnElement, Select, or_, select, true
+import unicodedata
+from collections import defaultdict
+from difflib import SequenceMatcher
+from itertools import combinations
+
+from sqlalchemy import ColumnElement, Select, or_, select, true, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.activity import Activity
+from app.models.activity_duplicate_dismissal import ActivityDuplicateDismissal
 from app.models.activity_type import ActivityType
 from app.models.activity_validation import ActivityValidation
 from app.models.attraction import Attraction
 from app.models.category import Category
+from app.models.itinerary_composition import ItineraryComposition
 from app.models.status import ReviewStatus
 from app.models.user.admin import Admin
 from app.models.user.guide import Guide
@@ -155,3 +162,112 @@ def activities_by_type(db: Session, activity_type_code: str, viewer: User) -> li
         .order_by(Activity.name)
     )
     return list(db.scalars(statement))
+
+
+SIMILARITY_THRESHOLD = 0.8
+
+def normalize_name(name: str) -> str:
+    """Lowercase the name, drop accents and collapse spaces, to compare it fairly."""
+    descomposed = unicodedata.normalize("NFKD", name)
+    without_accents = "".join(c for c in descomposed if not unicodedata.combining(c))
+    return " ".join(without_accents.lower().split())
+
+
+def name_similarity(first: str, second:str) -> float:
+    """Return how alike two activity names are, from 0 to 1."""
+    return SequenceMatcher(None, normalize_name(first), normalize_name(second)).ratio()
+
+
+def find_similar(
+        db: Session, name: str, attraction_id: int, viewer: User, exclude_id: int | None = None
+) -> list[Activity]:
+    """Return the activities of the attraction wih a similar name that the viewer can see."""
+    stmt = select_for_read().where(
+        Activity.attraction_id == attraction_id, visible_to(viewer)
+    )
+
+    if exclude_id is not None:
+        stmt = stmt.where(Activity.id != exclude_id)
+
+    return [
+        activity 
+        for activity in db.scalars(stmt)
+        if name_similarity(name, activity.name) >= SIMILARITY_THRESHOLD
+    ]
+
+
+def list_duplicate_pairs(db: Session) -> list[tuple[Activity, Activity, float]]:
+    """Return the suspicious pairs (same attraction, similar name) not yet dismissed.
+    
+    Reject activities are left out. The most alike pairs come first.
+    """
+    dismissed = {
+        (first, second)
+        for first, second in db.execute(
+            select(
+                ActivityDuplicateDismissal.first_activity_id,
+                ActivityDuplicateDismissal.second_activity_id,
+            )
+        )
+    }
+    activities = db.scalars(
+        select_for_read().where(Activity.status != ReviewStatus.REJECTED).order_by(Activity.id)
+    ).all()
+    by_attraction: dict[int, list[Activity]] = defaultdict(list)
+    for activity in activities:
+        by_attraction[activity.attraction_id].append(activity)
+    pairs = []
+    for group in by_attraction.values():
+        for first, second in combinations(group, 2):
+            if (first.id, second.id) in dismissed:
+                continue
+            score = name_similarity(first.name, second.name)
+            if score >= SIMILARITY_THRESHOLD:
+                pairs.append((first, second, score))
+    return sorted(pairs, key= lambda pair: pair[2], reverse = True)
+
+
+def dismiss_pair(db: Session, first_id: int, second_id: int) -> None:
+    """Remember that the two activities are not duplicates. Doing it twice is harmless."""
+    first_id, second_id = sorted((first_id, second_id))
+    if first_id == second_id:
+        raise ValueError("A pair needs two different activities.")
+    if db.get(Activity, first_id) is None or db.get(Activity, second_id) is None:
+        raise LookupError("Activity not found")
+    if db.get(ActivityDuplicateDismissal, (first_id, second_id)) is None:
+        db.add(ActivityDuplicateDismissal(first_activity_id = first_id,
+                                          second_activity_id = second_id))
+        db.commit()
+
+
+def merge_activities(db: Session, source: Activity, target: Activity) -> Activity:
+    """Move the uses of `source` in itineraries to `target` and delete`source`."""
+    if source.id == target.id:
+        raise ValueError("An activity cannot be merged into itself.")
+    if source.attraction_id != target.attraction_id:
+        raise ValueError("Only activities of the same attraction can be merged.")
+    if target.status is not ReviewStatus.APPROVED:
+        raise ValueError("An activity can only be merge into an approved one.")
+
+    in_target = select(ItineraryComposition.itinerary_id).where(
+        ItineraryComposition.activity_id == target.id
+    )
+    clashes = sorted(
+        db.scalars(select(ItineraryComposition.itinerary_id).where(
+            ItineraryComposition.activity_id == source.id,
+            ItineraryComposition.itinerary_id.in_(in_target),
+            )
+        )
+    )
+
+    if clashes:
+        raise ValueError(f"Both activities are in itineraries {clashes}; remove one of them there first.")
+
+    db.execute(update(ItineraryComposition).where(ItineraryComposition.activity_id == source.id)
+        .values(activity_id=target.id),
+        execution_options={"synchronize_session": False},
+        )
+    db.expire_all()
+    db.delete(source)
+    db.commit()
+    return target
