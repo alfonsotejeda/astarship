@@ -14,6 +14,8 @@ seed creates that admin if it is missing, and the packages are its. Otherwise th
 the first admin in the database. With no admin at all, nothing is seeded and the next start
 tries again.
 
+`scripts/seed_trips.py` follows it, with the itineraries and trips over this catalog.
+
 A failure never stops the API from starting: the seed rolls back, says why and exits.
 
 Coordinates come from OpenStreetMap (Nominatim) and Wikipedia, checked against each other.
@@ -449,15 +451,18 @@ CITIES = [HAVANA, TRINIDAD, VINALES]
 
 
 def main() -> None:
-    """Seed the catalog once; a failure is reported but never stops the API from starting."""
-    db = SessionLocal()
-    try:
-        print(seed(db))
-    except Exception as error:  # the API has to start even if the seed breaks
-        db.rollback()
-        print(f"Catalog seed failed, nothing was saved: {error!r}", file=sys.stderr)
-    finally:
-        db.close()
+    """Seed the catalog and its trips; a failure is reported but never stops the API."""
+    from scripts import seed_trips  # here, because it imports this module
+
+    for name, step in (("Catalog", seed), ("Trips", seed_trips.seed)):
+        db = SessionLocal()
+        try:
+            print(step(db))
+        except Exception as error:  # the API has to start even if the seed breaks
+            db.rollback()
+            print(f"{name} seed failed, nothing was saved: {error!r}", file=sys.stderr)
+        finally:
+            db.close()
 
 
 def seed(db: Session) -> str:
