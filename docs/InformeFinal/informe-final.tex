@@ -1,0 +1,1450 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{iftex}
+\ifTUTeX
+  \usepackage{fontspec}
+\else
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+\fi
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage[left=2.3cm,right=2.3cm,top=2.4cm,bottom=2.2cm]{geometry}
+\usepackage{newunicodechar,amsmath,amssymb}
+\usepackage{longtable,array,booktabs,xcolor,float,graphicx,enumitem,needspace,caption,tabularx}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes.geometric,arrows.meta,fit,backgrounds}
+\PassOptionsToPackage{obeyspaces,spaces}{url}
+\usepackage{xurl}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\hypersetup{pdftitle={Informe Técnico de Software: Astarship v1.0},pdfauthor={Equipo HAVING Fe: Reynaldo Guillermo Capdevila Reyes, Miguel Andrés Cazorla Zamora, Adrián Estévez Álvarez, Kamila Reinoso Asín, Eric Reyes Milián, Alfonso Tejeda Rodríguez},pdfsubject={Ingeniería de Software; Bases de Datos II. Curso 2026--2027}}
+\setcounter{secnumdepth}{2}\setcounter{tocdepth}{2}
+\emergencystretch=3em
+\sloppy
+\captionsetup{font=small,labelfont=bf}
+\renewcommand{\contentsname}{Índice}
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+\newunicodechar{×}{\ensuremath{\times}}
+\DeclareRobustCommand{\code}[1]{\nolinkurl{#1}}
+\setlist{itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.15}
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,frame=single,breaklines=true,keepspaces=true,showstringspaces=false,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1 {Á}{{\'A}}1 {É}{{\'E}}1 {«}{{\guillemotleft}}1 {»}{{\guillemotright}}1}
+\graphicspath{{../Informe/}}
+
+\begin{document}
+
+%% ------------------------------------------------------------------ Portada
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\LARGE Documento Técnico\par}
+{\LARGE Informe Técnico de Software\par}
+\vspace{2cm}
+\begin{tabular}{@{}p{3.6cm}p{10cm}@{}}
+\textbf{Proyecto:} & Astarship: generación automática de itinerarios turísticos v1.0 \\
+\textbf{Organización:} & Equipo HAVING Fe. Facultad de Matemática y Computación, Universidad de La Habana \\
+\textbf{Asignaturas:} & Ingeniería de Software \textperiodcentered{} Bases de Datos II, curso 2026--2027 \\
+\textbf{Fecha:} & 18 de diciembre de 2026 \\
+\textbf{Clasificación:} & Público (uso académico) \\
+\end{tabular}
+
+\vspace{1.6cm}
+{\large\bfseries Integrantes\par}
+\vspace{0.4cm}
+\begin{tabular}{p{7.4cm}>{\centering\arraybackslash}p{1.6cm}p{3.6cm}}
+\toprule
+\textbf{Integrante} & \textbf{Grupo} & \textbf{GitHub} \\
+\midrule
+Reynaldo Guillermo Capdevila Reyes & C312 & @kaizenrg \\
+Miguel Andrés Cazorla Zamora & C312 & @micaza-dev \\
+Adrián Estévez Álvarez & C312 & @Chikiak \\
+Kamila Reinoso Asín & C311 & @KamAlien \\
+Eric Reyes Milián & C312 & @EricReyesMilian \\
+Alfonso Tejeda Rodríguez & C312 & @alfonsotejeda \\
+\bottomrule
+\end{tabular}
+
+\vfill
+{\small
+Aplicación: \url{https://astarship.vercel.app} \quad
+API: \url{https://astarship.onrender.com/docs}\\
+Repositorio: \url{https://github.com/alfonsotejeda/astarship}\par}
+\end{titlepage}
+
+\pagestyle{plain}
+\tableofcontents
+\newpage
+
+%% ------------------------------------------------------------------ Control de versiones
+\section*{Control de Versiones}
+\addcontentsline{toc}{section}{Control de Versiones}
+
+Este documento vive en el repositorio, en \code{docs/InformeFinal/}, y sigue el mismo flujo
+que el código: cada cambio entra en \code{main} mediante un \emph{pull request} revisado.
+Las fuentes de las que se extrae su contenido son el documento de requisitos
+(\code{docs/requisitos.md}), el informe de diseño de la base de datos
+(\code{docs/Informe/informe.pdf}), el esquema lógico (\code{docs/merx/}) y la documentación
+pública de la aplicación (\url{https://astarship.vercel.app/docs}).
+
+\begin{table}[H]
+\centering
+\caption{Historial de cambios del documento}
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+\textbf{Versión} & \textbf{Fecha} & \textbf{Autor} & \textbf{Descripción del cambio} \\
+\midrule
+0.1.0 & 18/12/2026 & Equipo HAVING Fe & Creación inicial del documento con la estructura de la plantilla del informe técnico. \\
+0.2.0 & 18/12/2026 & Equipo HAVING Fe & Contenido de las secciones 1 a 15 a partir de los requisitos, el informe de diseño de la base de datos, el código y la documentación de la aplicación. \\
+1.0.0 & 18/12/2026 & Equipo HAVING Fe & Revisión completa y versión de entrega final. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Herramientas utilizadas:} Git con GitHub Flow (ramas cortas por funcionalidad y
+\emph{pull requests} a \code{main}), documentación en Markdown y \LaTeX{} dentro del propio
+repositorio, y revisión de cada cambio mediante \emph{pull request} con integración continua
+en verde.
+
+\newpage
+%% ------------------------------------------------------------------ 1
+\section{Resumen Ejecutivo}
+
+Astarship es una aplicación web que genera de forma automática itinerarios turísticos
+equilibrados para una agencia de viajes. Armar un itinerario a mano obliga a cuadrar muchas
+cosas a la vez: cuántas visitas, excursiones y talleres lleva, qué categorías del paquete
+cubre y cómo se reparte el esfuerzo físico entre los días. Astarship hace ese trabajo a
+partir de los criterios que fija el guía (proporción por tipo, cobertura de categorías y
+cantidad total de actividades), guarda esos criterios junto al itinerario y deja constancia
+de quién lo validó y quién lo aprobó. Cuando el viaje ya está en marcha y una actividad no
+puede hacerse, recorre la red de atracciones con Dijkstra y propone alternativas que todavía
+llegan a tiempo, con la ruta más rápida y la más barata.
+
+El sistema se compone de un frontend en React 19 y TypeScript (Vite), desplegado en Vercel,
+y de una API REST en Python con FastAPI, SQLAlchemy 2 y Alembic, desplegada con Docker en
+Render sobre una base de datos PostgreSQL alojada en Neon. La API sigue una arquitectura en
+capas (rutas, esquemas, servicios, repositorios y modelos) y aplica dos patrones de diseño:
+\emph{Strategy} para el algoritmo de rutas y \emph{Repository} para las seis consultas
+analíticas.
+
+\textbf{Estado:} versión 1.0 terminada y en producción
+(\url{https://astarship.vercel.app}). Todos los requisitos del enunciado están implementados,
+incluidas las seis consultas (RC-1 a RC-6) con tablas, gráficos, orden por columna y
+exportación a PDF. El backend cuenta con más de 1\,500 pruebas automáticas y una cobertura
+medida del 98,4\,\%, y la integración continua exige un mínimo del 92\,\%.
+
+\textbf{Público objetivo y beneficios:} administradores, guías y jefes de operaciones de la
+agencia, que obtienen itinerarios reproducibles y trazables en lugar de armarlos a mano, y
+turistas, que siguen su viaje día a día desde cualquier dispositivo, valoran cada visita y
+solicitan cambios sin intermediarios.
+
+%% ------------------------------------------------------------------ 2
+\section{Alcance y Objetivos}
+
+\subsection{Propósito del sistema}
+
+Una agencia de viajes mantiene un banco de actividades y atracciones, los paquetes
+turísticos en que se usan, los guías que las describen y validan y los turistas que las
+recorren. La necesidad de negocio es generar itinerarios que no sean aleatorios: cada uno
+debe respetar criterios de equilibrio y conservar el orden de recorrido, para poder analizar
+después cómo se acumula el esfuerzo físico a lo largo del viaje y cómo influye en la
+satisfacción de los turistas.
+
+El proyecto se desarrolló como trabajo conjunto de las asignaturas Ingeniería de Software y
+Bases de Datos II. La solución propuesta es una aplicación web multiplataforma con cuatro
+roles (administrador, guía, jefe de operaciones y turista), un generador determinista de
+itinerarios, un flujo de validación y aprobación, el seguimiento del viaje por parte del
+turista y un módulo de reportes con las seis consultas que pide el enunciado.
+
+\subsection{Alcance del proyecto}
+
+\textbf{Alcance incluido:}
+\begin{itemize}
+\item Gestión del banco de atracciones y actividades, con clasificación por categoría, tipo
+(visita, excursión o taller) y nivel de esfuerzo (bajo, medio o alto), y validación de cada
+actividad por el administrador para evitar duplicados.
+\item Gestión de paquetes turísticos, categorías a cubrir, guías, turistas, grupos de viaje y
+autorizaciones de los guías por paquete (generar, validar o ambas).
+\item Generación automática de itinerarios parametrizada, con vista previa, comprobación de
+los criterios de equilibrio y almacenamiento de la parametrización.
+\item Flujo de validación por un guía y aprobación por el jefe de operaciones.
+\item Asignación de itinerarios a turistas o a grupos completos, impidiendo la asignación doble.
+\item Recorrido del viaje por el turista: viaje del día, registro de visitas, valoraciones y
+solicitudes de modificación con apoyo de un guía adicional.
+\item Red de atracciones en memoria y propuesta de alternativas con Dijkstra (RF-33).
+\item Seis reportes analíticos con tablas, gráficos, orden por columna y exportación a PDF.
+\item Documentación pública integrada en la aplicación y referencia interactiva de la API.
+\end{itemize}
+
+\textbf{Alcance excluido:} pagos y facturación, reservas de transporte o alojamiento,
+mensajería entre usuarios e integración con servicios externos de rutas o transporte real.
+Los tiempos y costos de la red de atracciones son estimaciones calculadas a partir de las
+coordenadas, no datos reales.
+
+\textbf{Supuestos:}
+\begin{itemize}
+\item Una aplicación web cumple el requisito de multiplataforma (confirmado por el profesor).
+\item Asignación doble significa asignar a un mismo turista dos itinerarios del mismo paquete (PA-3).
+\item Un itinerario se asigna al turista; asignarlo a un grupo equivale a asignarlo a cada miembro (PA-4).
+\item El turista toma el itinerario completo o lo cambia completo, sin modificación parcial (PA-5).
+\end{itemize}
+
+\textbf{Restricciones:}
+\begin{itemize}
+\item Stack técnico fijado por el equipo y aprobado por el profesor: Python + FastAPI,
+PostgreSQL 18 con SQLAlchemy y Alembic, TypeScript + React, Docker.
+\item Al menos dos patrones de diseño, docstrings en todo el código, pruebas unitarias de
+backend y frontend, control de versiones y planificación con herramienta CASE.
+\item La red de atracciones no puede modelarse como tabla del esquema relacional (RNF-02).
+\item Presupuesto cero: el despliegue usa los planes gratuitos de Vercel, Render y Neon.
+\item Plazo: el curso académico 2026--2027 (primer semestre).
+\end{itemize}
+
+%% ------------------------------------------------------------------ 3
+\section{Requisitos del Sistema}
+
+\subsection{Requisitos funcionales}
+
+Los requisitos se escribieron antes del código en \code{docs/requisitos.md}, citando en cada
+uno la frase del enunciado que lo justifica. Se gestionaron como \emph{issues} de GitHub. El
+criterio de aceptación de cada requisito es que exista al menos una prueba automática que lo
+ejercite (ver la matriz de trazabilidad en la sección~\ref{sec:trazabilidad}).
+
+{\small
+\begin{longtable}{@{}p{1.4cm}p{11.2cm}p{1.6cm}@{}}
+\caption{Requisitos funcionales}\\
+\toprule
+\textbf{ID} & \textbf{Requisito} & \textbf{Prioridad} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Requisito} & \textbf{Prioridad} \\
+\midrule
+\endhead
+\multicolumn{3}{@{}l}{\textit{Actividades y atracciones}} \\
+RF-01 & El guía registra una atracción con nombre, dirección y coordenadas. & Alta \\
+RF-02 & El guía registra una actividad e indica en qué atracción se realiza. & Crítica \\
+RF-03 & El guía clasifica por categoría solo las actividades que él describió. & Alta \\
+RF-04 & El guía clasifica la actividad por tipo: visita, excursión o taller. & Alta \\
+RF-05 & El guía asigna el nivel de esfuerzo físico: bajo, medio o alto. & Alta \\
+RF-06 & El sistema impide registrar actividades duplicadas (llave única y validación del administrador). & Alta \\
+RF-07 & Todos los roles consultan y listan el banco de actividades y atracciones. & Media \\
+\multicolumn{3}{@{}l}{\textit{Paquetes, guías y turistas}} \\
+RF-08 & El administrador registra un paquete con identificador, nombre, destino y categorías a cubrir. & Crítica \\
+RF-09 & Se registra en qué paquetes está autorizado cada guía, distinguiendo generar y validar. & Crítica \\
+RF-10 & Se registra un turista con identificador, nombre, edad, grupo de viaje y paquetes en que está inscrito. & Alta \\
+RF-11 & Se registra un guía con identificador, nombre y especialidad. & Alta \\
+RF-12 & Se gestionan los grupos de viaje y la pertenencia de turistas a ellos. & Media \\
+\multicolumn{3}{@{}l}{\textit{Generación de itinerarios}} \\
+RF-13 & El guía autorizado genera un itinerario automáticamente a partir de actividades seleccionadas. & Crítica \\
+RF-14 & La generación se parametriza por proporción por tipo, cobertura de categorías y cantidad total. & Crítica \\
+RF-15 & La parametrización se almacena junto al itinerario generado. & Crítica \\
+RF-16 & Se conserva el orden en que se recorrerán las actividades. & Crítica \\
+RF-17 & Un itinerario pertenece a un paquete turístico. & Alta \\
+RF-18 & El guía consulta itinerarios de otros guías del mismo paquete. & Media \\
+\multicolumn{3}{@{}l}{\textit{Validación}} \\
+RF-19 & El jefe de operaciones aprueba o rechaza un itinerario con fecha, resultado y observaciones. & Crítica \\
+RF-20 & El jefe de operaciones ordena la confección de otro itinerario bajo sus criterios. & Media \\
+RF-21 & El itinerario distingue los estados pendiente, validado, aprobado y rechazado. & Alta \\
+\multicolumn{3}{@{}l}{\textit{Asignación y recorrido}} \\
+RF-22 & El administrador asigna un itinerario a un turista o a todos los miembros de un grupo. & Crítica \\
+RF-23 & El sistema impide la asignación doble. & Alta \\
+RF-24 & El turista consulta los itinerarios que tiene asignados. & Alta \\
+RF-25 & Se registra cada visita (realizada o abandonada) de un turista a una actividad. & Crítica \\
+RF-26 & El turista valora la experiencia. & Alta \\
+RF-27 & Guías y turistas consultan las valoraciones. & Media \\
+RF-28 & El turista consulta sus valoraciones agrupadas por paquete. & Media \\
+\multicolumn{3}{@{}l}{\textit{Solicitud de modificación}} \\
+RF-29 & El turista solicita de forma virtual una modificación del itinerario. & Alta \\
+RF-30 & El turista pide el apoyo de un guía adicional al asignado. & Media \\
+RF-31 & Se registra todo el proceso de solicitud y el resultado de la modificación. & Alta \\
+\multicolumn{3}{@{}l}{\textit{Red de atracciones}} \\
+RF-32 & Se mantienen las conexiones entre atracciones con tiempo y costo asociados. & Alta \\
+RF-33 & Se recorre la red para proponer alternativas cuando una actividad no puede realizarse. & Alta \\
+\multicolumn{3}{@{}l}{\textit{Reportes y exportación}} \\
+RF-34 & Se generan los reportes RC-1 a RC-6. & Crítica \\
+RF-35 & Los resultados se presentan en tablas y gráficos. & Alta \\
+RF-36 & Todo tipo de usuario puede exportar a PDF la información mostrada. & Alta \\
+RF-37 & Cada columna de los resultados se puede ordenar. & Media \\
+\bottomrule
+\end{longtable}
+}
+
+Las seis consultas que exige el enunciado, criterio de evaluación de Bases de Datos, son:
+\begin{itemize}
+\item \textbf{RC-1.} Itinerarios generados para un paquete, con creador, fecha y parámetros usados.
+\item \textbf{RC-2.} Actividades más usadas en los itinerarios finales de un paquete, por esfuerzo y categoría.
+\item \textbf{RC-3.} Itinerarios validados por un revisor, con fecha de validación y observaciones.
+\item \textbf{RC-4.} Experiencia de los turistas en un itinerario: satisfacción por nivel de esfuerzo.
+\item \textbf{RC-5.} Comparación entre paquetes: distribución por categoría y esfuerzo y cumplimiento de los criterios de equilibrio.
+\item \textbf{RC-6.} Correlación entre esfuerzo y valoración por paquete, las diez actividades con mayor tasa de abandono con su guía creador, y la valoración de quienes pidieron cambios frente a la media de su grupo.
+\end{itemize}
+
+Las reglas de negocio que el sistema no permite violar son: un guía solo clasifica sus propias
+actividades (RN-01); solo genera o valida en paquetes donde está autorizado (RN-02); no hay
+actividades duplicadas (RN-03); un turista no recibe dos itinerarios del mismo paquete
+(RN-04); un itinerario pertenece a un único paquete (RN-05); el orden de las actividades se
+conserva (RN-06); un itinerario no es válido hasta que el jefe de operaciones lo aprueba
+(RN-07); y el guía que atiende una solicitud puede ser distinto del asignado (RN-08).
+
+\subsection{Requisitos no funcionales}
+
+{\small
+\begin{longtable}{@{}p{1.5cm}p{2.4cm}p{5.6cm}p{5cm}@{}}
+\caption{Requisitos no funcionales}\\
+\toprule
+\textbf{ID} & \textbf{Categoría} & \textbf{Descripción} & \textbf{Métrica objetivo} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Categoría} & \textbf{Descripción} & \textbf{Métrica objetivo} \\
+\midrule
+\endhead
+RNF-01 & Rendimiento & Entregar el itinerario del día sin demoras perceptibles, aun con varios grupos consultando. & Respuesta de la API caliente por debajo de 1\,s; red de atracciones en memoria. \\
+RNF-02 & Arquitectura & La red de atracciones no es una tabla del esquema; se gestiona aparte. & Grafo construido en memoria a partir de coordenadas. \\
+RNF-03 & Portabilidad & Accesible desde cualquier sistema. & Aplicación web adaptable a móvil y escritorio. \\
+RNF-04 & Mantenibilidad & Arquitectura desacoplada, extensible y mantenible. & Cinco capas en el backend; frontend por páginas y componentes. \\
+RNF-05 & Mantenibilidad & Al menos dos patrones de diseño implementados y justificados. & Strategy y Repository. \\
+RNF-06 & Mantenibilidad & Docstrings en todo el código. & Regla \code{D} de Ruff sin errores en el CI. \\
+RNF-07 & Fiabilidad & Pruebas unitarias de backend y frontend. & Cobertura del backend $\geq$~92\,\% exigida por el CI. \\
+RNF-08 & Mantenibilidad & Control de versiones. & Git y GitHub; todo cambio entra por \emph{pull request}. \\
+RNF-09 & Gestión & Planificación con herramienta CASE. & \emph{Issues} y tablero de GitHub. \\
+RNF-10 & Seguridad & Autenticación y autorización por rol. & Cada ruta declara sus roles; 401/403 ante accesos indebidos. \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection{Requisitos de entorno}
+
+\begin{table}[H]
+\centering\small
+\caption{Requisitos de entorno}
+\begin{tabularx}{\textwidth}{@{}l X X X@{}}
+\toprule
+\textbf{Componente} & \textbf{Desarrollo} & \textbf{Pruebas (CI)} & \textbf{Producción} \\
+\midrule
+Servidor API & Docker Compose, \code{uvicorn --reload}, puerto 8000 & GitHub Actions, Ubuntu, Python 3.12 & Render, imagen Docker \\
+Frontend & Vite en \code{localhost:5173} & GitHub Actions, Node 24, pnpm 11 & Vercel (estático con reescritura a \code{index.html}) \\
+Base de datos & PostgreSQL 18 en contenedor & Contenedor \code{postgres:18-alpine} para las migraciones; SQLite en memoria para las pruebas unitarias & Neon (PostgreSQL gestionado) \\
+Red & Localhost & Red del ejecutor & HTTPS gestionado por Vercel y Render; CORS restringido al dominio del frontend \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Matriz de trazabilidad de requisitos}\label{sec:trazabilidad}
+
+La matriz vincula cada grupo de requisitos con su caso de uso, el componente que lo
+implementa y las pruebas que lo verifican. Las rutas de prueba son relativas a
+\code{backend/tests/}, salvo las marcadas como frontend.
+
+{\small
+\begin{longtable}{@{}p{1.7cm}p{2.7cm}p{1.1cm}p{4.2cm}p{4.9cm}@{}}
+\caption{Matriz de trazabilidad}\\
+\toprule
+\textbf{ID Req} & \textbf{Descripción} & \textbf{CU} & \textbf{Componente} & \textbf{Casos de prueba} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID Req} & \textbf{Descripción} & \textbf{CU} & \textbf{Componente} & \textbf{Casos de prueba} \\
+\midrule
+\endhead
+RNF-10 & Inicio de sesión y roles & CU-01 & \code{routes/auth}, \code{deps/auth}, \code{core/security} & \code{api/routes/test_auth}, \code{api/deps/test_auth}, \code{core/test_security} \\
+RF-01, 02 & Atracciones y actividades & CU-02 & \code{services/attraction}, \code{services/activity} & \code{services/test_attraction}, \code{services/test_activity} \\
+RF-03--06 & Clasificación y duplicados & CU-02 & \code{services/activity_validation}, \code{models/activity} & \code{services/test_activity_validation}, \code{models/test_activity} \\
+RF-08--12 & Paquetes, personas y grupos & CU-03 & \code{services/package}, \code{user}, \code{travel_group}, \code{authorization} & \code{services/test_package}, \code{test_user}, \code{test_travel_group}, \code{test_authorization} \\
+RF-13--17 & Generar itinerario & CU-04 & \code{services/itinerary_generator}, \code{services/itinerary} & \code{services/test_itinerary_generator}, \code{api/routes/test_itinerary} \\
+RF-18 & Itinerarios de otros guías & CU-04 & \code{services/itinerary_read} & \code{services/test_itinerary_read} \\
+RF-19--21 & Validar y aprobar & CU-05 & \code{services/itinerary_validation}, \code{itinerary_approval} & \code{services/test_itinerary_validation}, \code{test_itinerary_approval} \\
+RF-22, 23 & Asignar sin duplicar & CU-06 & \code{services/assignment} & \code{services/test_assignment}, \code{api/routes/test_assignment} \\
+RF-24--28 & Viaje, visitas y valoraciones & CU-07 & \code{services/trip}, \code{today}, \code{visit}, \code{rating} & \code{services/test_trip}, \code{test_visit}, \code{test_rating}, \code{api/routes/test_me} \\
+RF-29--31 & Solicitud de modificación & CU-07 & \code{services/modification_request} & \code{services/test_modification_request}, \code{api/routes/test_modification_request_api} \\
+RF-32, 33 & Red y alternativas & CU-08 & \code{services/attraction_network}, \code{services/alternatives} & \code{services/test_attraction_network_*}, \code{test_alternatives}; frontend \code{AlternativesDialog.test.tsx} \\
+RF-34--37 & Reportes, PDF y orden & CU-09 & \code{repositories/report}, \code{services/report} & \code{services/test_report}, \code{api/routes/test_report}; frontend \code{DataTable.test.tsx} \\
+RNF-02 & Red fuera del esquema & CU-08 & \code{attraction_network/store} & \code{services/test_attraction_network_store} \\
+RNF-06 & Docstrings & --- & Todo el backend & Ruff (regla \code{D}) en el CI \\
+--- & Esquema y migraciones & --- & \code{migrations/versions} & \code{test_migrations} (bajada y subida completas) \\
+\bottomrule
+\end{longtable}
+}
+
+%% ------------------------------------------------------------------ 4
+\section{Contexto y Casos de Uso}
+
+\subsection{Descripción del sistema}
+
+\begin{itemize}
+\item \textbf{Nombre:} Astarship, generación automática de itinerarios turísticos. Versión 1.0.
+\item \textbf{Tipo de aplicación:} aplicación web de página única (SPA) que consume una API REST.
+\item \textbf{Plataformas soportadas:} navegadores modernos (Chrome, Firefox, Safari, Edge)
+en escritorio y en móvil; la interfaz es adaptable y tiene tema claro y oscuro.
+\item \textbf{Modelo de negocio:} sistema interno de una agencia de viajes (B2B interno) con un
+portal para sus clientes turistas (B2C). Proyecto académico sin fines comerciales.
+\end{itemize}
+
+\subsection{Usuarios objetivo}
+
+\begin{table}[H]
+\centering\small
+\caption{Perfiles de usuario}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Rol} & \textbf{Necesidades y permisos} \\
+\midrule
+Administrador & Gestiona las categorías del catálogo base, crea paquetes y elige sus categorías, da de alta guías y grupos, cambia el rol de una cuenta, valida actividades y asigna itinerarios a turistas. \\
+Guía turístico & Describe atracciones y actividades, genera itinerarios en los paquetes donde tiene permiso, valida los de otros guías y propone alternativas cuando una actividad no puede hacerse. \\
+Jefe de operaciones & Aprueba o rechaza los itinerarios validados, puede pedir otro bajo sus criterios y consulta los reportes. \\
+Turista & Se registra, ve el catálogo de paquetes, sigue su viaje de hoy, valora las visitas, consulta sus valoraciones y pide cambios. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Quien se registra desde la web entra como turista; un administrador puede después cambiarle el rol.
+
+\subsection{Diagrama de casos de uso}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  uc/.style={ellipse,draw,fill=white,minimum width=4.4cm,minimum height=0.9cm,font=\footnotesize,align=center,inner sep=1pt},
+  actor/.style={font=\small\bfseries,align=center},
+  >=Stealth]
+\node[draw,rounded corners,minimum width=8.4cm,minimum height=13.2cm,label={[font=\bfseries]above:Astarship}] (sys) at (0,0) {};
+\node[uc] (u1) at (0,5.9) {CU-01 Iniciar sesión};
+\node[uc] (u2) at (0,4.6) {CU-02 Registrar atracciones\\y actividades};
+\node[uc] (u3) at (0,3.3) {CU-03 Gestionar paquetes,\\guías y grupos};
+\node[uc] (u4) at (0,2.0) {CU-04 Generar itinerario};
+\node[uc] (u5) at (0,0.7) {CU-05 Validar y aprobar\\itinerario};
+\node[uc] (u6) at (0,-0.6) {CU-06 Asignar itinerario};
+\node[uc] (u7) at (0,-1.9) {CU-07 Recorrer el viaje,\\valorar y pedir cambios};
+\node[uc] (u8) at (0,-3.2) {CU-08 Proponer alternativas};
+\node[uc] (u9) at (0,-4.5) {CU-09 Consultar reportes\\y exportar a PDF};
+\node[uc] (u10) at (0,-5.8) {CU-10 Validar actividades};
+\node[actor] (adm) at (-6,3) {Administrador};
+\node[actor] (gui) at (-6,-2.5) {Guía};
+\node[actor] (jef) at (6,2.5) {Jefe de\\operaciones};
+\node[actor] (tur) at (6,-2.5) {Turista};
+\begin{scope}[on background layer]
+\foreach \u in {u1,u3,u6,u9,u10} \draw[blue!50!black] (adm.east) -- (\u.west);
+\foreach \u in {u1,u2,u4,u5,u8,u9} \draw[orange!70!black] (gui.east) -- (\u.west);
+\foreach \u in {u1,u5,u9} \draw[green!45!black] (jef.west) -- (\u.east);
+\foreach \u in {u1,u7,u9} \draw[red!60!black] (tur.west) -- (\u.east);
+\end{scope}
+\end{tikzpicture}
+\caption{Casos de uso principales por actor}
+\end{figure}
+
+\subsection{Especificación de casos de uso principales}
+
+\paragraph{CU-01 Iniciar sesión.}
+\begin{itemize}
+\item \textbf{Actores:} cualquier usuario registrado (primario).
+\item \textbf{Precondiciones:} la cuenta existe. Para registrarse, el turista usa el formulario público de alta.
+\item \textbf{Flujo normal:}
+\begin{enumerate}
+\item El usuario introduce correo y contraseña en la pantalla de inicio de sesión.
+\item El frontend envía \code{POST /api/auth/login}.
+\item La API busca la cuenta por correo y compara la contraseña con su hash bcrypt.
+\item La API devuelve un JWT firmado (HS256) que caduca en una hora.
+\item El frontend pide \code{GET /api/auth/me}, obtiene el rol y muestra solo las secciones de ese rol.
+\end{enumerate}
+\item \textbf{Flujo alternativo (3A, credenciales inválidas):} la API responde 401 con un mensaje genérico, sin revelar si el correo existe.
+\item \textbf{Postcondiciones:} sesión iniciada con un token válido. En cada petición el rol se lee de la base de datos, no del token.
+\end{itemize}
+
+\paragraph{CU-04 Generar itinerario.}
+\begin{itemize}
+\item \textbf{Actores:} guía autorizado a generar en el paquete (primario).
+\item \textbf{Precondiciones:} el paquete está aprobado y el guía tiene permiso de generar en él (RN-02); las actividades candidatas están aprobadas por el administrador.
+\item \textbf{Flujo normal:}
+\begin{enumerate}
+\item El guía elige el paquete, los días, la cantidad de actividades (4 a 30), la proporción por tipo, la cobertura de categorías y las candidatas.
+\item El frontend pide una vista previa con \code{POST /api/itineraries/generate}.
+\item El generador convierte los porcentajes en cuotas, selecciona las actividades de forma voraz (primero las categorías que faltan, luego los tipos por debajo de su cuota) y las programa intercaladas por esfuerzo entre los días, a partir de las 9:00 con 30 minutos de descanso.
+\item La API devuelve el itinerario y qué criterios de equilibrio cumple; el frontend los muestra en verde o rojo.
+\item El guía guarda con \code{POST /api/itineraries}: el itinerario queda \emph{pendiente} con sus criterios (RF-15) y su orden (RF-16).
+\item El guía lo envía a revisión.
+\end{enumerate}
+\item \textbf{Flujo alternativo (3A, no cabe en el día):} si las actividades de un día terminan después de medianoche, la API rechaza la generación y el guía debe añadir días o quitar actividades.
+\item \textbf{Flujo alternativo (4A, candidatas insuficientes):} el itinerario se genera igual y el criterio incumplido aparece en rojo; el guía decide si lo guarda.
+\item \textbf{Postcondiciones:} itinerario persistido y visible en la cola de revisión.
+\end{itemize}
+
+\paragraph{CU-05 Validar y aprobar itinerario.}
+\begin{itemize}
+\item \textbf{Actores:} guía autorizado a validar; jefe de operaciones.
+\item \textbf{Precondiciones:} el itinerario fue enviado a revisión.
+\item \textbf{Flujo normal:} el guía validador lo revisa y lo acepta (pasa a \emph{validado}) con fecha y observaciones; el jefe de operaciones lo aprueba (pasa a \emph{aprobado}).
+\item \textbf{Flujo alternativo:} cualquiera de los dos lo rechaza indicando observaciones obligatorias; el jefe puede pedir otro bajo sus criterios (RF-20), lo que rechaza el actual.
+\item \textbf{Postcondiciones:} queda registrada la validación o aprobación (RC-3); solo un itinerario aprobado puede asignarse (RN-07).
+\end{itemize}
+
+\paragraph{CU-06 Asignar itinerario.}
+\begin{itemize}
+\item \textbf{Actores:} administrador.
+\item \textbf{Precondiciones:} itinerario y paquete aprobados.
+\item \textbf{Flujo normal:} el administrador elige turistas o un grupo de viaje; la API crea una asignación por turista.
+\item \textbf{Flujo alternativo:} si un turista ya tiene un itinerario de ese paquete, la API rechaza la asignación (RN-04).
+\item \textbf{Postcondiciones:} el turista ve el itinerario en «Mi viaje».
+\end{itemize}
+
+\paragraph{CU-08 Proponer alternativas.}
+\begin{itemize}
+\item \textbf{Actores:} guía.
+\item \textbf{Precondiciones:} el grupo está en ruta y una actividad no puede hacerse.
+\item \textbf{Flujo normal:} el guía pide alternativas (\code{GET /api/attractions/{id}/alternatives}); el sistema ejecuta Dijkstra dos veces desde la atracción actual (por tiempo y por costo), filtra las actividades aprobadas de la misma categoría y tipo que no están ya en el itinerario y que caben en el tiempo disponible, y las ordena por hora de fin.
+\item \textbf{Postcondiciones:} el guía ve cada alternativa con la ruta más rápida y, si cabe, la más barata, sobre un mapa.
+\end{itemize}
+
+\paragraph{CU-09 Consultar reportes.}
+\begin{itemize}
+\item \textbf{Actores:} administrador, guía, jefe de operaciones.
+\item \textbf{Flujo normal:} el usuario elige uno de los seis reportes y sus filtros; la API ejecuta la consulta en el repositorio y el servicio calcula porcentajes y correlaciones; el frontend muestra tabla y gráfico, permite ordenar cualquier columna y exportar a PDF.
+\end{itemize}
+
+%% ------------------------------------------------------------------ 5
+\section{Arquitectura del Sistema}
+
+\subsection{Vista arquitectónica general}
+
+Astarship son dos aplicaciones que se comunican por HTTP: un cliente React servido como
+estático y una API FastAPI con arquitectura en capas sobre PostgreSQL. La red de atracciones
+vive en la memoria del proceso de la API, junto a los servicios que la usan.
+
+\begin{itemize}
+\item \textbf{Vista lógica:} cuatro roles sobre un mismo dominio (actividades, paquetes, itinerarios, asignaciones, visitas, reportes).
+\item \textbf{Vista de procesos:} peticiones síncronas sin estado; cada petición abre su propia sesión de base de datos. La red de atracciones se construye bajo demanda y se invalida al cambiar una atracción.
+\item \textbf{Vista de desarrollo:} monorepositorio con \code{backend/} y \code{frontend/}; el backend por capas y el frontend por páginas y componentes.
+\item \textbf{Vista física:} Vercel (frontend), Render (API en Docker) y Neon (PostgreSQL).
+\item \textbf{Vista de escenarios:} los casos de uso de la sección 4.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw,rounded corners,minimum width=3.2cm,minimum height=0.9cm,align=center,font=\small},
+  layer/.style={draw,minimum width=4.6cm,minimum height=0.65cm,align=center,font=\footnotesize,fill=gray!8},
+  >=Stealth, node distance=0.15cm]
+\node[box] (nav) at (0,0) {Navegador};
+\node[box,below=1cm of nav] (spa) {Frontend SPA\\React 19 · TypeScript\\TanStack Query};
+\node[layer,right=2.4cm of nav,yshift=0.2cm] (r) {Rutas (\code{app/api/routes})};
+\node[layer,below=of r] (s) {Esquemas Pydantic};
+\node[layer,below=of s] (sv) {Servicios (reglas de negocio)};
+\node[layer,below=of sv] (rp) {Repositorios (reportes)};
+\node[layer,below=of rp] (m) {Modelos SQLAlchemy};
+\begin{scope}[on background layer]
+\node[draw,rounded corners,fit=(r)(m),inner sep=6pt,label={[font=\small\bfseries]above:API FastAPI}] (api) {};
+\end{scope}
+\node[box,right=0.8cm of sv] (net) {Red de atracciones\\en memoria\\(Dijkstra)};
+\node[box,below=1cm of m,shape=cylinder,shape border rotate=90,aspect=0.2,minimum height=1.2cm] (db) {PostgreSQL};
+\draw[->] (nav) -- (spa);
+\draw[->] (spa.east) -- node[above,font=\footnotesize,sloped]{REST + JWT} (api.west);
+\draw[->] (m) -- (db);
+\draw[->,dashed] (sv.east) -- (net.west);
+\end{tikzpicture}
+\caption{Arquitectura de alto nivel}
+\end{figure}
+
+\subsection{Componentes principales}
+
+{\small
+\begin{longtable}{@{}p{3cm}p{5.2cm}p{3.2cm}p{3.2cm}@{}}
+\caption{Componentes principales}\\
+\toprule
+\textbf{Componente} & \textbf{Responsabilidad} & \textbf{Tecnología} & \textbf{Dependencias} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Componente} & \textbf{Responsabilidad} & \textbf{Tecnología} & \textbf{Dependencias} \\
+\midrule
+\endhead
+Frontend SPA & Pantallas por rol, mapas, gráficos, exportación a PDF, documentación pública & React 19, Vite, Tailwind, Leaflet, Recharts, jsPDF & API REST \\
+Rutas (\code{api/routes}) & Reciben la petición, comprueban el rol, traducen errores a códigos HTTP & FastAPI & Servicios, dependencias de autenticación \\
+Autenticación (\code{api/deps}, \code{core/security}) & Hash de contraseñas, emisión y verificación de JWT, control de rol & bcrypt, PyJWT & Modelo \code{User} \\
+Esquemas (\code{schemas}) & Validan la entrada y dan forma a la salida & Pydantic 2 & --- \\
+Servicios (\code{services}) & Reglas de negocio: generador, alternativas, asignaciones, visitas, solicitudes & Python & Modelos, repositorio, red \\
+Generador (\code{itinerary_generator}) & Selección voraz y programación de actividades & Python & Servicio de itinerarios \\
+Red de atracciones (\code{attraction_network}) & Grafo de tiempos y costos, Dijkstra por tiempo y costo & Python (\code{heapq}) & Coordenadas de \code{Attraction} \\
+Repositorio de reportes (\code{repositories/report}) & Consultas analíticas RC-1 a RC-6 & SQLAlchemy Core & PostgreSQL \\
+Modelos y migraciones & Esquema relacional y su evolución & SQLAlchemy 2, Alembic & PostgreSQL \\
+Notificador de errores (\code{core/errors}) & Captura errores 500 y avisa al equipo & Webhook de Discord & Opcional \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection{Patrones de diseño aplicados}
+
+\begin{table}[H]
+\centering\small
+\caption{Patrones aplicados}
+\begin{tabularx}{\textwidth}{@{}l l X X@{}}
+\toprule
+\textbf{Patrón} & \textbf{Categoría} & \textbf{Aplicación en el sistema} & \textbf{Justificación} \\
+\midrule
+Strategy & Comportamiento & \code{RouteStrategy} con \code{DijkstraTimeStrategy} y \code{DijkstraCostStrategy}; el contexto es el servicio de alternativas. & El algoritmo y su criterio son intercambiables (por ejemplo, A*) sin tocar el servicio ni el endpoint. \\
+Repository & Acceso a datos & \code{ReportRepository} encapsula las consultas RC-1 a RC-6; \code{report_service} calcula y arma la respuesta. & Separa persistencia de cálculo; una consulta puede optimizarse o pasarse a SQL textual sin tocar los endpoints. \\
+Arquitectura en capas & Arquitectónico & Rutas, esquemas, servicios, repositorios y modelos. & Cambiar cómo se guarda algo no obliga a tocar la ruta, y cambiar una regla no obliga a tocar la base de datos. \\
+Inyección de dependencias & Estructural & \code{Depends} de FastAPI para la sesión de base de datos, el usuario actual y el control de rol. & Facilita sustituir dependencias en las pruebas. \\
+JWT sin estado & Seguridad & Token firmado con el identificador del usuario. & No requiere almacén de sesiones en el servidor. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Los dos patrones exigidos por RNF-05 son Strategy y Repository; los demás se documentan como
+decisiones de arquitectura.
+
+\subsection{Comunicación entre componentes}
+
+Toda la comunicación es síncrona sobre HTTPS con una API REST en JSON bajo el prefijo
+\code{/api}. El frontend envía el JWT en la cabecera \code{Authorization: Bearer}. TanStack
+Query guarda en caché las respuestas y las invalida tras cada mutación, de modo que una
+pantalla se actualiza sola al guardar en otra. La API accede a PostgreSQL mediante
+SQLAlchemy y el controlador \code{psycopg} 3. Los servicios consultan la red de atracciones
+en memoria del mismo proceso. No hay colas ni mensajería asíncrona: el volumen del dominio no
+lo justifica. La única comunicación saliente es el aviso opcional de errores 500 a un webhook
+de Discord.
+
+\subsection{Diagrama de despliegue}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node/.style={draw,minimum width=3.6cm,minimum height=1.6cm,align=center,font=\small},
+  >=Stealth]
+\node[node] (user) at (0,0) {\textbf{Dispositivo}\\Navegador web};
+\node[node] (vercel) at (5,1.6) {\textbf{Vercel}\\Estáticos de la SPA\\CDN + HTTPS};
+\node[node] (render) at (5,-1.6) {\textbf{Render}\\Contenedor Docker\\Uvicorn + FastAPI};
+\node[node] (neon) at (10,-1.6) {\textbf{Neon}\\PostgreSQL\\gestionado};
+\node[node] (gh) at (10,1.6) {\textbf{GitHub}\\Repositorio\\+ Actions (CI)};
+\draw[->] (user) -- node[above,sloped,font=\footnotesize]{HTTPS} (vercel);
+\draw[->] (user) -- node[below,sloped,font=\footnotesize]{HTTPS / REST} (render);
+\draw[->] (render) -- node[above,font=\footnotesize]{TLS} (neon);
+\draw[->,dashed] (gh) -- node[above,font=\footnotesize]{despliegue} (vercel);
+\draw[->,dashed] (gh) -- node[right,font=\footnotesize,pos=0.3]{despliegue} (render);
+\end{tikzpicture}
+\caption{Despliegue en producción}
+\end{figure}
+
+Cada \emph{merge} a \code{main} se despliega solo. Antes de arrancar la API, Render aplica las
+migraciones (\code{alembic upgrade head}) y siembra una sola vez el catálogo inicial de Cuba:
+atracciones con coordenadas, actividades y un paquete por ciudad.
+
+%% ------------------------------------------------------------------ 6
+\section{Tecnologías y Dependencias}
+
+\subsection{Stack tecnológico}
+
+\begin{table}[H]
+\centering\small
+\caption{Stack tecnológico completo}
+\begin{tabular}{@{}l l l l@{}}
+\toprule
+\textbf{Capa} & \textbf{Tecnología} & \textbf{Versión} & \textbf{Licencia} \\
+\midrule
+Frontend & React + TypeScript & 19.2 / 6.0 & MIT / Apache-2.0 \\
+Empaquetado frontend & Vite & 8.3 & MIT \\
+Estilos & Tailwind CSS & 4.3 & MIT \\
+Backend & Python + FastAPI & 3.12 / 0.141 & PSF / MIT \\
+ORM y migraciones & SQLAlchemy + Alembic & 2.0 / 1.20 & MIT \\
+Validación & Pydantic & 2.x & MIT \\
+Base de datos & PostgreSQL & 18 & PostgreSQL \\
+Contenedores & Docker + Docker Compose & --- & Apache-2.0 \\
+Gestor de paquetes & uv (Python), pnpm (Node) & --- / 11 & MIT \\
+CI & GitHub Actions & --- & Servicio \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Dependencias externas}
+
+{\small
+\begin{longtable}{@{}p{4.2cm}p{2cm}p{6.2cm}p{2cm}@{}}
+\caption{Dependencias principales}\\
+\toprule
+\textbf{Paquete} & \textbf{Versión} & \textbf{Propósito} & \textbf{Licencia} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Paquete} & \textbf{Versión} & \textbf{Propósito} & \textbf{Licencia} \\
+\midrule
+\endhead
+\multicolumn{4}{@{}l}{\textit{Backend}} \\
+fastapi[standard] & $\geq$0.141.1 & Framework web y servidor Uvicorn & MIT \\
+sqlalchemy & $\geq$2.0 & ORM y expresiones SQL & MIT \\
+alembic & $\geq$1.20.0 & Migraciones del esquema & MIT \\
+psycopg[binary] & $\geq$3.3.6 & Controlador de PostgreSQL & LGPL-3.0 \\
+pydantic-settings & $\geq$2.15.0 & Configuración desde variables de entorno & MIT \\
+bcrypt & $\geq$5.0.0 & Hash de contraseñas & Apache-2.0 \\
+pyjwt & $\geq$2.15.1 & Generación y verificación de JWT & MIT \\
+httpx & $\geq$0.28.1 & Cliente HTTP (webhook de errores y pruebas) & BSD-3 \\
+pytest, pytest-cov & $\geq$9.1 / 7.1 & Pruebas y cobertura & MIT \\
+ruff & $\geq$0.16.9 & Linter, orden de imports y docstrings & MIT \\
+\multicolumn{4}{@{}l}{\textit{Frontend}} \\
+react, react-dom & \^{}19.2.8 & Interfaz de usuario & MIT \\
+react-router & \^{}8.4.0 & Enrutado de la SPA & MIT \\
+@tanstack/react-query & \^{}5.104.1 & Caché y sincronización con la API & MIT \\
+leaflet, react-leaflet & \^{}1.9.4 / \^{}5.0.0 & Mapas de atracciones y rutas & BSD-2 / Hippocratic \\
+recharts & \^{}3.10.1 & Gráficos de los reportes & MIT \\
+jspdf, jspdf-autotable & \^{}4.2.1 / \^{}5.0.8 & Exportación a PDF & MIT \\
+react-markdown, remark-gfm & \^{}10.1.0 / \^{}4.0.1 & Documentación integrada & MIT \\
+@scalar/api-reference-react & \^{}0.9.104 & Referencia interactiva de la API & MIT \\
+lucide-react & \^{}1.55.0 & Iconos & ISC \\
+vitest, @testing-library/react & \^{}5.1.2 / \^{}16.3.3 & Pruebas unitarias del frontend & MIT \\
+oxlint & \^{}1.81.0 & Linter del frontend & MIT \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection{Justificación técnica}
+
+\begin{itemize}
+\item \textbf{PostgreSQL frente a una base NoSQL.} El dominio es fuertemente relacional
+(agregaciones con llaves compuestas, como \code{Visit} sobre \code{Assignment} e
+\code{ItineraryComposition}) y las seis consultas son agregados con \emph{joins}, agrupaciones
+y correlaciones. Se necesita integridad referencial y restricciones \code{CHECK} y
+\code{UNIQUE}, que una base documental no garantiza.
+\item \textbf{FastAPI.} Genera la especificación OpenAPI desde el código (Swagger y ReDoc sin
+mantenimiento manual), integra la validación con Pydantic y ofrece inyección de dependencias
+para el control de rol.
+\item \textbf{ORM más SQL explícito (PA-9).} El CRUD usa los modelos de SQLAlchemy; las
+consultas analíticas se escriben a mano con \code{select}, \code{join}, \code{group_by},
+\code{func} y \code{case} dentro del repositorio, que permite pasarlas a SQL textual sin tocar
+los endpoints.
+\item \textbf{Dijkstra frente a A* (PA-10).} La consulta es de uno a varios: una sola
+expansión desde el origen da el camino mínimo a todas las candidatas. Con el costo como peso
+no hay heurística geométrica admisible, así que A* degeneraría en Dijkstra. A* se conserva
+como estrategia alternativa detrás de Strategy.
+\item \textbf{Red en memoria frente a Redis.} RNF-01 sugería Redis, pero la red de un destino
+tiene decenas o cientos de nodos y se construye en milisegundos; mantenerla en memoria del
+proceso cumple RNF-01 sin añadir un servicio más al despliegue gratuito.
+\item \textbf{React con TanStack Query.} La caché de consultas con invalidación tras cada
+mutación evita estados inconsistentes entre pantallas sin un almacén global propio.
+\item \textbf{Vercel, Render y Neon.} Planes gratuitos con despliegue automático desde GitHub,
+suficientes para un proyecto académico.
+\end{itemize}
+
+%% ------------------------------------------------------------------ 7
+\section{Estructura del Código Fuente}
+
+\subsection{Organización de directorios}
+
+\begin{lstlisting}
+astarship/
+  backend/
+    app/
+      api/routes/        rutas por recurso (31 modulos)
+      api/deps/          autenticacion, control de rol y reglas
+      core/              configuracion, seguridad, errores
+      db/                base declarativa y sesion
+      models/            modelos SQLAlchemy (user/ con los cuatro subtipos)
+      schemas/           esquemas Pydantic de entrada y salida
+      services/          reglas de negocio, generador y alternativas
+      services/attraction_network/   grafo, tarifa, rutas (Strategy), almacen
+      repositories/      ReportRepository (RC-1 a RC-6)
+      main.py            aplicacion FastAPI, CORS y captura de errores
+    migrations/versions/ migraciones de Alembic
+    scripts/             siembra del catalogo y datos de demostracion
+    tests/               api/, core/, models/, schemas/, services/
+  frontend/
+    src/
+      app/               proveedores y enrutador
+      pages/             una carpeta por pantalla (17), incluida DocsPage
+      components/        componentes reutilizables (38)
+      lib/               cliente de la API, PDF, generador, utilidades
+      styles/            tokens de diseno y estilos globales
+  docs/                  requisitos, MERX, informe de diseno, este informe
+  docker-compose.yml     PostgreSQL y API para desarrollo
+  .github/workflows/     CI de backend y frontend
+\end{lstlisting}
+
+\subsection{Convenciones de código}
+
+\begin{itemize}
+\item \textbf{Nomenclatura:} en Python, \code{snake_case} para variables, funciones y módulos,
+\code{PascalCase} para clases y \code{UPPER_SNAKE_CASE} para constantes; en TypeScript,
+\code{camelCase} para variables y funciones y \code{PascalCase} para componentes. El código y
+los comentarios se escriben en inglés; la interfaz y la documentación, en español.
+\item \textbf{Formato y lint:} Ruff en el backend (reglas \code{E}, \code{F}, \code{I} y
+\code{D}, longitud de línea 100) y oxlint en el frontend. TypeScript en modo estricto
+(\code{tsc -b} forma parte del \emph{build}).
+\item \textbf{Documentación:} docstrings en todo el backend con convención Google,
+verificados por Ruff (RNF-06).
+\item \textbf{Control de calidad:} el CI ejecuta lint, pruebas y \emph{build} en cada
+\emph{push} y \emph{pull request}; un cambio no se integra con el CI en rojo.
+\end{itemize}
+
+\subsection{Gestión de repositorio}
+
+\begin{itemize}
+\item \textbf{URL:} \url{https://github.com/alfonsotejeda/astarship}.
+\item \textbf{Ramas:} GitHub Flow. \code{main} siempre desplegable; ramas cortas por
+funcionalidad con prefijos \code{feat/}, \code{fix/}, \code{docs/}, \code{refactor/}.
+\item \textbf{Protección:} los cambios entran en \code{main} por \emph{pull request} (más de 380
+a la fecha de entrega) con el CI en verde; nadie empuja directamente a \code{main}.
+\item \textbf{Convención de commits:} Conventional Commits
+(\code{feat(scope): ...}, \code{fix(scope): ...}).
+\item \textbf{Planificación:} \emph{issues} de GitHub enlazadas desde los \emph{pull requests}
+y desde \code{docs/requisitos.md}; las decisiones abiertas se registraron como puntos PA-1 a PA-10.
+\item \textbf{Migraciones:} el CI exige una única \emph{head} de Alembic y comprueba que todas
+las migraciones bajan y suben sobre una base vacía.
+\end{itemize}
+
+%% ------------------------------------------------------------------ 8
+\section{Configuración y Entorno}
+
+\subsection{Requisitos de hardware}
+
+\begin{table}[H]
+\centering\small
+\caption{Requisitos de hardware}
+\begin{tabularx}{\textwidth}{@{}l X X X@{}}
+\toprule
+\textbf{Recurso} & \textbf{Mínimo (desarrollo)} & \textbf{Recomendado (desarrollo)} & \textbf{Producción actual} \\
+\midrule
+CPU & 2 núcleos & 4 núcleos & Instancia gratuita de Render (CPU compartida) \\
+RAM & 4 GB & 8 GB & 512 MB (Render, plan gratuito) \\
+Almacenamiento & 5 GB libres (imágenes Docker y dependencias) & 10 GB SSD & Plan gratuito de Neon (0,5 GB) \\
+Red & Conexión para descargar dependencias & Banda ancha & Gestionada por los proveedores \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Variables de entorno}
+
+Los valores por defecto están en \code{backend/app/core/config.py} y la plantilla sin
+secretos en \code{.env.example}. La configuración se valida al arrancar con
+\code{pydantic-settings}: en producción la API se niega a arrancar con la clave JWT pública
+por defecto.
+
+{\small
+\begin{longtable}{@{}p{4.4cm}p{6.2cm}p{4.2cm}@{}}
+\caption{Variables de entorno}\\
+\toprule
+\textbf{Variable} & \textbf{Descripción} & \textbf{Ejemplo / valor por defecto} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Variable} & \textbf{Descripción} & \textbf{Ejemplo / valor por defecto} \\
+\midrule
+\endhead
+\code{DATABASE_URL} & Cadena de conexión SQLAlchemy & \code{postgresql+psycopg://...} \\
+\code{ENVIRONMENT} & \code{development} o \code{production} & \code{development} \\
+\code{DEBUG} & Modo depuración & \code{true} \\
+\code{JWT_SECRET_KEY} & Clave de firma de los JWT; obligatoria en producción & (secreto) \\
+\code{ACCESS_TOKEN_EXPIRE_MINUTES} & Caducidad del token & \code{60} \\
+\code{BCRYPT_ROUNDS} & Coste del hash de contraseñas & \code{12} \\
+\code{CORS_ORIGINS} & Orígenes autorizados del frontend & \code{["http://localhost:5173"]} \\
+\code{ERROR_WEBHOOK_URL} & Webhook de Discord para errores 500 (opcional) & vacío \\
+\code{SEED_ADMIN_EMAIL}, \code{SEED_ADMIN_PASSWORD} & Administrador inicial que crea la siembra del catálogo & (secreto) \\
+\code{SEED_GUIDES_PASSWORD} & Contraseña de los guías sembrados & (secreto) \\
+\code{POSTGRES_USER}, \code{_PASSWORD}, \code{_DB}, \code{_PORT} & Credenciales del contenedor de PostgreSQL local & \code{astarship}, 5432 \\
+\code{VITE_API_BASE_URL} & URL de la API para el frontend & \code{http://localhost:8000} \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection{Automatización de tareas}
+
+\begin{table}[H]
+\centering\small
+\caption{Scripts disponibles}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Comando} & \textbf{Qué hace} \\
+\midrule
+\code{docker compose up -d} & Levanta PostgreSQL y la API; la API aplica las migraciones al arrancar. \\
+\code{python -m scripts.seed_demo} & Crea usuarios de cada rol, paquetes, itinerarios y un viaje en curso. Se niega a ejecutarse en producción o sobre una base con datos. \\
+\code{python -m scripts.seed_catalog} & Siembra el catálogo base de Cuba (se ejecuta en el despliegue). \\
+\code{uv run alembic upgrade head} & Aplica las migraciones pendientes. \\
+\code{uv run ruff check .} & Lint y docstrings del backend. \\
+\code{uv run pytest} & Pruebas del backend con cobertura. \\
+\code{pnpm dev} & Servidor de desarrollo del frontend. \\
+\code{pnpm lint} / \code{pnpm test} & Lint (oxlint) y pruebas (Vitest) del frontend. \\
+\code{pnpm build} & Comprobación de tipos y \emph{build} de producción. \\
+CI (\code{tests.yml}, \code{frontend.yml}) & En cada \emph{push} y \emph{pull request}: Ruff, pytest con cobertura, comprobación de migraciones, oxlint, Vitest y \emph{build}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%% ------------------------------------------------------------------ 9
+\section{Modelo de Datos y Persistencia}
+
+\subsection{Diagrama entidad-relación}
+
+El modelo conceptual se diseñó como un MERX (versión 1.8.1) y se detalla, con la valoración
+de la tercera forma normal, en el informe de diseño de la base de datos
+(\code{docs/Informe/informe.pdf}). Los cuatro roles son especializaciones totales y disjuntas
+de \code{User}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.38\textheight,keepaspectratio]{ent.png}
+\caption{Entidades del MERX}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.38\textheight,keepaspectratio]{rel.png}
+\caption{Interrelaciones del MERX}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.42\textheight,keepaspectratio]{agg.png}
+\caption{Agregaciones del MERX}
+\end{figure}
+
+\subsection{Esquema de base de datos}
+
+El esquema lógico tiene 24 relaciones: 8 entidades, 4 especializaciones, 2 interrelaciones N:M
+y 12 agregaciones. Lo crean las migraciones de Alembic sobre PostgreSQL. Se muestran las
+tablas centrales; el esquema completo está en \code{docs/merx/astarship-logical-schema.md}.
+
+\begin{table}[H]
+\centering\small
+\caption{Tabla \code{users}}
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+\textbf{Campo} & \textbf{Tipo} & \textbf{Restricciones} & \textbf{Descripción} \\
+\midrule
+id & INTEGER & PK, autogenerado & Identificador único \\
+name & VARCHAR(255) & NOT NULL & Nombre \\
+email & VARCHAR(255) & UNIQUE, NOT NULL & Correo electrónico \\
+password\_hash & VARCHAR(255) & NOT NULL & Hash bcrypt de la contraseña \\
+\bottomrule
+\end{tabularx}
+\end{table}
+El rol no es una columna: lo determina el subtipo (\code{admins}, \code{guides} con
+\code{specialty}, \code{operations_managers}, \code{tourists} con \code{age}), cuya llave es a
+la vez llave foránea a \code{users.id}.
+
+\begin{table}[H]
+\centering\small
+\caption{Tabla \code{activities}}
+\begin{tabularx}{\textwidth}{@{}p{3.1cm} p{2.5cm} X X@{}}
+\toprule
+\textbf{Campo} & \textbf{Tipo} & \textbf{Restricciones} & \textbf{Descripción} \\
+\midrule
+id & INTEGER & PK & Identificador \\
+name & VARCHAR(255) & NOT NULL; UNIQUE(name, attraction\_id) & Nombre; la llave única evita duplicados (RN-03) \\
+effort\_level & INTEGER & NOT NULL & Esfuerzo: bajo, medio o alto \\
+duration & INTEGER & CHECK (duration $\geq$ 1) & Duración en minutos \\
+status & ENUM & NOT NULL & pendiente, aprobada o rechazada por el administrador \\
+creation\_date & DATE & DEFAULT hoy & Fecha de alta \\
+activity\_type\_code & VARCHAR & FK \code{activity_types} & visita, excursión o taller \\
+category\_id & INTEGER & FK \code{categories} & Categoría \\
+guide\_id & INTEGER & FK \code{guides} & Guía que la describió (RC-6) \\
+attraction\_id & INTEGER & FK \code{attractions} & Dónde se realiza \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Tabla \code{itineraries}}
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+\textbf{Campo} & \textbf{Tipo} & \textbf{Restricciones} & \textbf{Descripción} \\
+\midrule
+id & INTEGER & PK & Identificador \\
+creation\_date & DATE & NOT NULL & Fecha de generación (RC-1) \\
+submitted\_date & DATE & NULL & Fecha de envío a revisión \\
+status & ENUM & NOT NULL & pendiente, validado, aprobado, rechazado \\
+activity\_count & INTEGER & NOT NULL & Cantidad pedida al generar \\
+package\_id & INTEGER & FK \code{packages}, ON DELETE CASCADE & Paquete (RN-05) \\
+guide\_id & INTEGER & FK \code{guides}, ON DELETE RESTRICT & Guía creador \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Tabla \code{visits}}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.1cm} p{2.5cm} >{\raggedright\arraybackslash}X X@{}}
+\toprule
+\textbf{Campo} & \textbf{Tipo} & \textbf{Restricciones} & \textbf{Descripción} \\
+\midrule
+itinerary\_id, tourist\_id, assignment\_date & --- & PK, FK compuesta a \code{assignments} & Asignación a la que pertenece \\
+activity\_id & INTEGER & PK, FK compuesta (itinerary\_id, activity\_id) a \code{itinerary_compositions} & Solo se visitan actividades del itinerario asignado \\
+status & VARCHAR(10) & CHECK IN ('done','skipped') & Realizada o abandonada (tasa de abandono, RC-6) \\
+rating & INTEGER & NULL, CHECK 1--5 & Valoración \\
+comment & VARCHAR(255) & NULL & Comentario \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Las restricciones que no caben en una llave se comprueban en los servicios: solo se asigna un
+itinerario aprobado de un paquete aprobado; un turista no recibe dos itinerarios del mismo
+paquete (RN-04); un guía solo clasifica sus actividades (RN-01) y solo valida donde tiene
+permiso (RN-02); y una categoría en uso no se puede borrar (la API responde 409 indicando qué
+la usa). La red de atracciones no es una tabla (RNF-02): solo se guardan las coordenadas.
+
+\subsection{Estrategia de respaldo}
+
+\begin{table}[H]
+\centering\small
+\caption{Plan de respaldo}
+\begin{tabularx}{\textwidth}{@{}l l X X@{}}
+\toprule
+\textbf{Tipo} & \textbf{Frecuencia} & \textbf{Mecanismo} & \textbf{Recuperación} \\
+\midrule
+Historial del proveedor & Continuo & Restauración a un punto en el tiempo de Neon, dentro de la ventana que ofrece su plan gratuito & Restaurar una rama de Neon al instante deseado \\
+Esquema & En cada cambio & Migraciones de Alembic versionadas en Git y probadas en el CI & \code{alembic upgrade head} sobre una base vacía \\
+Catálogo base & En cada despliegue nuevo & \code{scripts/seed_catalog.py}, idempotente & Se vuelve a sembrar automáticamente \\
+Volcado manual & Antes de cambios de riesgo & \code{pg_dump} de la base de Neon & \code{pg_restore} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Al tratarse de un proyecto académico con datos de demostración, no se contrató un sistema de
+copias programadas adicional; ver el riesgo R003 en la sección 14.
+
+%% ------------------------------------------------------------------ 10
+\section{API e Integraciones}
+
+\subsection{Diseño de API}
+
+La API es REST sobre JSON, con todos los recursos bajo \code{/api}. La especificación
+OpenAPI se genera desde el código y se publica en Swagger
+(\url{https://astarship.onrender.com/docs}) y ReDoc
+(\url{https://astarship.onrender.com/redoc}); la documentación de la aplicación la integra
+como referencia interactiva (\url{https://astarship.vercel.app/docs/api}). Los recursos
+anidados expresan las agregaciones del modelo (por ejemplo,
+\code{/itineraries/{id}/assignments}). Son públicas solo la salud, el inicio de sesión y el
+registro; el resto exige un JWT y cada ruta declara los roles admitidos.
+
+\subsection{Documentación de endpoints}
+
+Ejemplo: \code{POST /api/auth/login}
+\begin{lstlisting}
+Descripcion: Autentica al usuario y devuelve un token JWT
+Headers: Content-Type: application/json
+Body: {
+    "email": "admin@astarship.dev",
+    "password": "********"
+}
+Respuesta 200 OK: {
+    "access_token": "eyJhbGciOiJIUzI1NiIs...",
+    "token_type": "bearer"
+}
+Respuesta 401 Unauthorized: credenciales invalidas
+Respuesta 422 Unprocessable Entity: cuerpo mal formado o campos extra
+\end{lstlisting}
+
+\begin{table}[H]
+\centering\small
+\caption{Endpoints principales por recurso}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Recurso} & \textbf{Endpoints} \\
+\midrule
+Salud & \code{GET /health}, \code{GET /health/db} \\
+Autenticación & \code{POST /auth/login}, \code{GET /auth/me}, \code{POST /users} (registro de turista) \\
+Usuarios & \code{GET/PATCH /users/{id}}, \code{PUT /users/{id}/role} \\
+Catálogo & \code{/categories}, \code{/activity-types}, \code{/attractions}, \code{/activities}, \code{/activities/{id}/validations} \\
+Paquetes & \code{/packages}, \code{PUT /packages/{id}/categories}, \code{/catalog/packages}, \code{/packages/{id}/bookings} \\
+Itinerarios & \code{POST /itineraries/generate} (vista previa), \code{POST /itineraries}, \code{POST /itineraries/{id}/submit}, \code{GET /itineraries/review-queue}, \code{/itineraries/{id}/validations}, \code{/itineraries/{id}/approvals} \\
+Asignaciones & \code{/itineraries/{id}/assignments}, \code{/assignments/...} \\
+Viaje del turista & \code{GET /me/today}, \code{/me/assignments}, \code{/me/ratings}, \code{/visits}, \code{/modification-requests} \\
+Alternativas & \code{GET /attractions/{id}/alternatives} \\
+Reportes & \code{GET /reports/rc1} a \code{GET /reports/rc6} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+En total la API expone más de 90 operaciones agrupadas en 31 módulos de rutas.
+
+\subsection{Integraciones externas}
+
+\begin{table}[H]
+\centering\small
+\caption{Integraciones externas}
+\begin{tabularx}{\textwidth}{@{}l l l X l@{}}
+\toprule
+\textbf{Servicio} & \textbf{Tipo} & \textbf{Protocolo} & \textbf{Datos intercambiados} & \textbf{SLA} \\
+\midrule
+OpenStreetMap & Teselas de mapa & HTTPS & Imágenes de teselas (solo lectura) & Sin SLA \\
+Discord (webhook) & Alertas de errores & HTTPS / REST & Ruta, método y traza de errores 500 & Sin SLA \\
+Neon & Base de datos & PostgreSQL sobre TLS & Todos los datos persistentes & Plan gratuito \\
+Render, Vercel & Alojamiento & HTTPS & Código desplegado & Plan gratuito \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+No hay integraciones de autenticación ni de pagos de terceros: quedan fuera del alcance.
+
+%% ------------------------------------------------------------------ 11
+\section{Pruebas y Calidad}
+
+\subsection{Estrategia de pruebas}
+
+\begin{table}[H]
+\centering\small
+\caption{Estrategia de pruebas}
+\begin{tabularx}{\textwidth}{@{}l l X l@{}}
+\toprule
+\textbf{Tipo} & \textbf{Herramienta} & \textbf{Alcance} & \textbf{Automatizado} \\
+\midrule
+Unitarias de modelos y esquemas & pytest & Restricciones, validaciones y serialización & Sí (CI) \\
+Unitarias de servicios & pytest & Reglas de negocio, generador, red de atracciones, reportes & Sí (CI) \\
+Integración de API & pytest + \code{TestClient} & Todos los módulos de rutas, códigos 401/403/404/409/422 & Sí (CI) \\
+Migraciones & pytest + PostgreSQL 18 & Bajada a base y subida completa; una sola \emph{head} & Sí (CI) \\
+Siembra & pytest & Scripts de catálogo, historial y viajes & Sí (CI) \\
+Unitarias frontend & Vitest + Testing Library & Utilidades, cliente de API y componentes clave & Sí (CI) \\
+Estático & Ruff, oxlint, \code{tsc} & Estilo, docstrings y tipos & Sí (CI) \\
+Manual & Usuarios de demostración & Recorrido completo por rol antes de cada entrega & No \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Cobertura de código}
+
+El backend mide la cobertura de líneas y ramas con \code{pytest-cov} en cada ejecución del CI,
+publica el resumen en la ejecución y sube el XML como artefacto. La cobertura medida es del
+\textbf{98,36\,\%} (revisión de la \emph{issue} \#329), y la configuración exige un mínimo
+del 92\,\% (\code{fail_under}) para dejar margen. Los módulos críticos (generador, red de
+atracciones, alternativas, asignaciones y reportes) tienen pruebas dedicadas tanto del
+servicio como de la ruta. En el frontend la cobertura puede obtenerse con
+\code{pnpm test:coverage}, aunque el CI no exige un umbral.
+
+\subsection{Resultados y métricas}
+
+\begin{table}[H]
+\centering\small
+\caption{Métricas de calidad}
+\begin{tabular}{@{}l r@{}}
+\toprule
+\textbf{Métrica} & \textbf{Valor} \\
+\midrule
+Ficheros de prueba del backend & 121 \\
+Casos de prueba del backend & 1\,568 \\
+Cobertura del backend (líneas y ramas) & 98,36\,\% \\
+Umbral exigido por el CI & 92\,\% \\
+Ficheros de prueba del frontend & 13 \\
+Casos de prueba del frontend & 76 \\
+Errores de Ruff (incluida la regla de docstrings) & 0 \\
+Migraciones de Alembic & 51 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Herramientas de análisis: Ruff (backend), oxlint y el compilador de TypeScript (frontend),
+y GitHub Actions como puerta de calidad en cada \emph{pull request}.
+
+%% ------------------------------------------------------------------ 12
+\section{Rendimiento y Escalabilidad}
+
+\subsection{Métricas de rendimiento}
+
+\begin{table}[H]
+\centering\small
+\caption{Objetivos de rendimiento (SLO)}
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Métrica} & \textbf{Objetivo} & \textbf{Observación} \\
+\midrule
+Latencia del viaje de hoy (\code{/me/today}) & $<$ 1 s con la API activa & RNF-01: sin demoras perceptibles \\
+Construcción de la red de atracciones & Milisegundos & Decenas o cientos de nodos; se cachea en memoria \\
+Búsqueda de alternativas & $O((V+E)\log V)$, dos ejecuciones de Dijkstra & Una expansión cubre todas las candidatas \\
+Primera petición tras inactividad & $\approx$ 1 min & Arranque en frío del plan gratuito de Render \\
+Tasa de error 5xx & Notificada en el momento & Cada 500 se avisa por webhook \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Estrategia de escalabilidad}
+
+\begin{itemize}
+\item \textbf{API sin estado:} el JWT no requiere sesiones en el servidor, así que la API
+admite escalado horizontal añadiendo instancias.
+\item \textbf{Red de atracciones:} hoy es una caché por proceso que se invalida al cambiar una
+atracción. Con varias instancias, la invalidación debería compartirse (por ejemplo con Redis,
+como preveía RNF-01), porque cada proceso guarda su propia copia.
+\item \textbf{Base de datos:} Neon permite escalar verticalmente y añadir réplicas de lectura;
+los reportes son buenos candidatos a leer de una réplica.
+\item \textbf{Frontend:} estático servido por la CDN de Vercel, escala sin intervención.
+\item \textbf{Algoritmo:} si la red creciera mucho y las consultas fueran punto a punto, puede
+añadirse la estrategia A* sin tocar el servicio.
+\end{itemize}
+
+\subsection{Pruebas de carga}
+
+No se ejecutaron pruebas de carga formales: el volumen esperado de una agencia (decenas de
+usuarios simultáneos) queda muy por debajo de la capacidad de una instancia, y el plan
+gratuito de Render no es representativo de un entorno de producción real. Las pruebas de
+rendimiento se limitaron a comprobar que el generador y Dijkstra responden de forma inmediata
+con los datos de siembra (siete destinos de Cuba y un año de viajes). Si se quisiera validar
+RNF-01 de forma cuantitativa, se propone k6 o Locust con escenarios de carga normal y de pico
+sobre \code{/me/today} y \code{/attractions/{id}/alternatives}.
+
+%% ------------------------------------------------------------------ 13
+\section{Seguridad}
+
+\subsection{Autenticación y autorización}
+
+La autenticación es por correo y contraseña con JWT (HS256, caducidad de una hora). La
+autorización es por rol (RNF-10): cada ruta declara los roles admitidos con
+\code{require_role}, y el rol se lee de la base de datos en cada petición, de modo que un
+cambio de rol se aplica en la siguiente petición. Además del rol se comprueban autorizaciones
+de negocio: el permiso del guía por paquete (generar o validar, RN-02) y la autoría de las
+actividades (RN-01). El frontend oculta lo que el rol no puede hacer, pero la API es la que
+decide.
+
+\begin{table}[H]
+\centering\small
+\caption{Matriz de permisos (RBAC)}
+\begin{tabularx}{\textwidth}{@{}X c c c c@{}}
+\toprule
+\textbf{Recurso / Acción} & \textbf{Admin} & \textbf{Guía} & \textbf{Jefe op.} & \textbf{Turista} \\
+\midrule
+Usuarios: crear guías, cambiar rol & Sí & No & No & No \\
+Categorías del catálogo base & Sí & No & No & No \\
+Atracciones y actividades: crear & No & Sí & No & No \\
+Actividades: validar & Sí & No & No & No \\
+Paquetes: crear y elegir categorías & Sí & No & No & No \\
+Itinerarios: generar & No & Sí (si autorizado) & No & No \\
+Itinerarios: validar & No & Sí (si autorizado) & No & No \\
+Itinerarios: aprobar o rechazar & No & No & Sí & No \\
+Itinerarios: asignar & Sí & No & No & No \\
+Alternativas en ruta & No & Sí & No & No \\
+Viaje propio, visitas y valoraciones & No & No & No & Sí \\
+Solicitar modificación & No & No & No & Sí \\
+Reportes RC-1 a RC-6 & Sí & Sí & Sí & No \\
+Exportar a PDF & Sí & Sí & Sí & Sí \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Protección de datos}
+
+\begin{itemize}
+\item \textbf{En tránsito:} HTTPS en Vercel y Render y TLS en la conexión con Neon.
+\item \textbf{En reposo:} cifrado gestionado por el proveedor de la base de datos.
+\item \textbf{Contraseñas:} bcrypt con sal y 12 rondas; nunca se guardan ni se devuelven en claro.
+\item \textbf{Exposición mínima:} los esquemas de salida de Pydantic nunca incluyen el hash; el
+inicio de sesión fallido no revela si el correo existe.
+\item \textbf{Datos personales:} se guardan solo nombre, correo y edad del turista.
+\end{itemize}
+
+\subsection{Prevención de vulnerabilidades}
+
+Frente al OWASP Top 10: control de acceso en cada ruta (A01); hash fuerte de contraseñas y
+clave JWT obligatoria en producción (A02); consultas parametrizadas mediante SQLAlchemy, sin
+concatenar SQL (A03); validación estricta de la entrada con Pydantic, que rechaza campos
+desconocidos (\code{extra="forbid"}) en los esquemas sensibles (A04); CORS limitado al dominio
+del frontend (A05); dependencias fijadas en \code{uv.lock} y \code{pnpm-lock.yaml} (A06); el
+registro público solo crea turistas, nunca otros roles (A07); y los errores 500 se capturan
+sin filtrar trazas al cliente y se notifican al equipo (A09).
+
+\subsection{Gestión de secretos}
+
+Ningún secreto está en el código: la configuración se lee del entorno y \code{.env.example}
+solo contiene valores de desarrollo. En producción los secretos (\code{JWT_SECRET_KEY},
+\code{DATABASE_URL}, contraseñas de siembra y webhook) se guardan como variables de entorno
+cifradas en Render. La API se niega a arrancar en producción con la clave JWT por defecto. La
+contraseña de los usuarios de demostración solo vale para entornos locales, y el script de
+demostración se niega a ejecutarse en producción.
+
+%% ------------------------------------------------------------------ 14
+\section{Gestión de Riesgos}
+
+\subsection{Identificación de riesgos}
+
+\begin{table}[H]
+\centering\small
+\caption{Riesgos identificados}
+\begin{tabularx}{\textwidth}{@{}l X l l@{}}
+\toprule
+\textbf{ID} & \textbf{Riesgo} & \textbf{Probabilidad} & \textbf{Impacto} \\
+\midrule
+R001 & Dependencia de los planes gratuitos de Render, Vercel y Neon (suspensión, límites o cambios de condiciones). & Media & Alto \\
+R002 & Arranque en frío de la API tras inactividad, percibido como caída. & Alta & Medio \\
+R003 & Pérdida de datos en Neon fuera de la ventana de restauración. & Baja & Alto \\
+R004 & Inconsistencia de la caché de la red de atracciones con varias instancias de la API. & Baja & Medio \\
+R005 & Conflictos de migraciones de Alembic al trabajar seis personas en paralelo (varias \emph{heads}). & Alta & Medio \\
+R006 & Concentración de conocimiento de un módulo en un solo integrante. & Media & Medio \\
+R007 & Interpretaciones del enunciado no confirmadas (PA-3, PA-5, PA-8). & Media & Medio \\
+R008 & Filtración de la clave JWT o de credenciales. & Baja & Alto \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Planes de mitigación}
+
+\begin{itemize}
+\item \textbf{R001:} todo el despliegue está en Docker y en variables de entorno, por lo que
+puede moverse a otro proveedor sin cambiar código.
+\item \textbf{R002:} aviso visible en la aplicación y en la documentación de que la primera
+petición puede tardar alrededor de un minuto.
+\item \textbf{R003:} migraciones versionadas, siembra idempotente y volcados manuales con
+\code{pg_dump} antes de cambios de riesgo.
+\item \textbf{R004:} documentado; si se escala horizontalmente, mover la invalidación a Redis.
+\item \textbf{R005:} el CI rechaza más de una \emph{head} y prueba el ciclo completo de
+migraciones; las fusiones se resuelven con migraciones \emph{merge}.
+\item \textbf{R006:} revisión cruzada obligatoria en cada \emph{pull request} y documentación
+de cada módulo en la aplicación.
+\item \textbf{R007:} cada interpretación quedó registrada como punto abierto con su decisión
+y su motivo en \code{docs/requisitos.md}, y las dudas se consultaron con el profesor.
+\item \textbf{R008:} secretos solo en variables de entorno del proveedor y negativa a
+arrancar con la clave por defecto; ante una filtración, rotar la clave invalida todas las
+sesiones.
+\end{itemize}
+
+%% ------------------------------------------------------------------ 15
+\section{Limitaciones y Trabajo Futuro}
+
+\subsection{Limitaciones conocidas}
+
+\begin{table}[H]
+\centering\small
+\caption{Limitaciones del sistema}
+\begin{tabularx}{\textwidth}{@{}l X l l@{}}
+\toprule
+\textbf{ID} & \textbf{Limitación} & \textbf{Categoría} & \textbf{Impacto} \\
+\midrule
+L001 & Tiempos y costos de la red estimados por distancia en línea recta; no hay transporte real ni autobuses. & Técnica & Medio \\
+L002 & La caché de la red es por proceso; no está preparada para varias instancias. & Arquitectura & Bajo \\
+L003 & Arranque en frío de alrededor de un minuto en el plan gratuito. & Infraestructura & Medio \\
+L004 & Sin modo sin conexión: el turista necesita red para seguir su viaje. & Técnica & Medio \\
+L005 & Interfaz solo en español. & Negocio & Bajo \\
+L006 & Sin recuperación de contraseña por correo ni segundo factor. & Seguridad & Medio \\
+L007 & Sin pruebas de carga ni pruebas de extremo a extremo automatizadas. & Calidad & Medio \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Roadmap de mejoras}
+
+\begin{table}[H]
+\centering\small
+\caption{Backlog de mejoras}
+\begin{tabularx}{\textwidth}{@{}l X l l@{}}
+\toprule
+\textbf{ID} & \textbf{Mejora} & \textbf{Prioridad} & \textbf{Versión estimada} \\
+\midrule
+M001 & Pruebas de extremo a extremo (Playwright) de los flujos principales por rol. & Alta & v1.1 \\
+M002 & Recuperación de contraseña por correo. & Alta & v1.1 \\
+M003 & Caché compartida de la red de atracciones en Redis para escalar horizontalmente. & Media & v1.2 \\
+M004 & Pruebas de carga con k6 sobre el viaje del día y las alternativas. & Media & v1.2 \\
+M005 & Estrategia A* y datos reales de transporte para las rutas. & Media & v1.3 \\
+M006 & Modo sin conexión (PWA) para el viaje del turista. & Baja & v2.0 \\
+M007 & Internacionalización de la interfaz (inglés). & Baja & v2.0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%% ------------------------------------------------------------------ Apéndices
+\appendix
+\section{Manual de Instalación para Evaluadores}
+
+\textbf{Opción 1: sin instalar nada.} Abrir \url{https://astarship.vercel.app}. La
+documentación está en el botón «Documentación» de la pantalla de inicio de sesión y la API en
+\url{https://astarship.onrender.com/docs}. La primera petición puede tardar alrededor de un
+minuto mientras la API arranca.
+
+\textbf{Opción 2: en local.} Requisitos previos: Git, Docker con Docker Compose,
+\href{https://docs.astral.sh/uv/}{uv} y Node 24 con \href{https://pnpm.io/}{pnpm}.
+
+\begin{lstlisting}
+# 1. Clonar el repositorio
+git clone https://github.com/alfonsotejeda/astarship.git
+cd astarship
+cp .env.example .env
+
+# 2. Base de datos y API (aplica las migraciones al arrancar)
+docker compose up -d
+
+# 3. Datos de demostracion: un usuario por rol, paquetes,
+#    itinerarios y un viaje que empieza hoy
+docker compose exec api python -m scripts.seed_demo
+
+# 4. Frontend
+cd frontend && pnpm install && pnpm dev
+\end{lstlisting}
+
+\textbf{Verificación:}
+\begin{lstlisting}
+curl http://localhost:8000/api/health
+# Esperado: respuesta 200 con el estado de la API
+
+curl http://localhost:8000/api/health/db
+# Esperado: respuesta 200 con la version de PostgreSQL
+
+# Aplicacion:     http://localhost:5173
+# Documentacion:  http://localhost:5173/docs
+# Swagger/ReDoc:  http://localhost:8000/docs  y  /redoc
+\end{lstlisting}
+
+\textbf{Usuarios de demostración} (contraseña al principio de \code{backend/scripts/seed_demo.py}):
+\code{admin@astarship.dev} (administrador), \code{jefe@astarship.dev} (jefe de operaciones),
+\code{guia@astarship.dev} (guía que genera), \code{guia2@astarship.dev} (guía que valida) y
+\code{turista@astarship.dev} (turista con un viaje que empieza hoy).
+
+\textbf{Pruebas:}
+\begin{lstlisting}
+cd backend  && uv sync --group dev && uv run ruff check . && uv run pytest
+cd frontend && pnpm lint && pnpm test && pnpm build
+\end{lstlisting}
+
+\textbf{Solución de problemas:}
+\begin{itemize}
+\item \emph{El puerto 5432 está ocupado:} cambiar \code{POSTGRES_PORT} en \code{.env}.
+\item \emph{El seed se niega a ejecutarse:} la base ya tiene datos; borrar el volumen con
+\code{docker compose down -v} y volver a levantar.
+\item \emph{El frontend no llega a la API:} comprobar que la API responde en el puerto 8000 y
+que \code{http://localhost:5173} está en \code{CORS_ORIGINS}.
+\item \emph{La aplicación desplegada tarda:} esperar alrededor de un minuto al arranque en frío de Render.
+\end{itemize}
+
+\section{Glosario de Términos Técnicos}
+
+{\small
+\begin{longtable}{@{}p{3.4cm}p{11.4cm}@{}}
+\caption{Glosario}\\
+\toprule
+\textbf{Término} & \textbf{Definición} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Término} & \textbf{Definición} \\
+\midrule
+\endhead
+Agregación & En el MERX, interrelación tratada como entidad para participar en otras interrelaciones (por ejemplo, \code{Assignment} y \code{Visit}). \\
+Alembic & Herramienta de migraciones de esquema para SQLAlchemy. \\
+Asignación doble & Asignar a un mismo turista dos itinerarios del mismo paquete (PA-3). \\
+CI/CD & Integración y despliegue continuos: automatización de pruebas, \emph{build} y despliegue. \\
+Cobertura de categorías & Criterio del generador: qué categorías del paquete deben aparecer y con qué peso. \\
+CORS & Mecanismo del navegador que limita qué orígenes pueden llamar a la API. \\
+Dijkstra & Algoritmo de caminos mínimos desde un origen en grafos con pesos no negativos. \\
+JWT & JSON Web Token: token firmado y compacto que identifica al usuario. \\
+MERX & Modelo Entidad-Relación Extendido usado para el diseño conceptual. \\
+ORM & \emph{Object-Relational Mapping}: correspondencia entre objetos y tablas. \\
+Proporción por tipo & Criterio del generador: porcentaje de visitas, excursiones y talleres. \\
+Red de atracciones & Grafo cuyos nodos son atracciones y cuyas aristas tienen tiempo y costo. \\
+Repository & Patrón que encapsula el acceso a datos detrás de una interfaz. \\
+SPA & \emph{Single Page Application}: aplicación web de una sola página. \\
+Strategy & Patrón que encapsula algoritmos intercambiables detrás de una interfaz común. \\
+Tasa de abandono & Proporción de visitas marcadas como abandonadas sobre el total de una actividad (RC-6). \\
+3FN & Tercera forma normal de una relación. \\
+\bottomrule
+\end{longtable}
+}
+
+\section{Referencias Bibliográficas y Normativas}
+
+\begin{enumerate}
+\item Equipo HAVING Fe. (2026). \emph{Requisitos del sistema Astarship}. \code{docs/requisitos.md}.
+\item Equipo HAVING Fe. (2026). \emph{Informe: Diseño de la base de datos. Proyecto Astarship}. \code{docs/Informe/informe.pdf}.
+\item Equipo HAVING Fe. (2026). \emph{Documentación de Astarship}. \url{https://astarship.vercel.app/docs}.
+\item Gamma, E., Helm, R., Johnson, R. y Vlissides, J. (1994). \emph{Design Patterns: Elements of Reusable Object-Oriented Software}. Addison-Wesley.
+\item Fowler, M. (2002). \emph{Patterns of Enterprise Application Architecture}. Addison-Wesley.
+\item Dijkstra, E. W. (1959). A note on two problems in connexion with graphs. \emph{Numerische Mathematik}, 1, 269--271.
+\item Fielding, R. (2000). \emph{Architectural Styles and the Design of Network-based Software Architectures}. Tesis doctoral, University of California, Irvine.
+\item Elmasri, R. y Navathe, S. (2016). \emph{Fundamentals of Database Systems} (7.ª ed.). Pearson.
+\item OWASP Foundation. (2021). \emph{OWASP Top 10:2021}. \url{https://owasp.org/Top10/}
+\item ISO/IEC 25010:2011. \emph{Systems and software engineering -- Systems and software Quality Requirements and Evaluation (SQuaRE)}.
+\item IETF. (2015). \emph{RFC 7519: JSON Web Token (JWT)}.
+\item Documentación oficial de FastAPI (\url{https://fastapi.tiangolo.com}), SQLAlchemy (\url{https://docs.sqlalchemy.org}), PostgreSQL (\url{https://www.postgresql.org/docs/}) y React (\url{https://react.dev}).
+\end{enumerate}
+
+\end{document}
