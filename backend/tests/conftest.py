@@ -196,6 +196,36 @@ def create_itinerary(db_session: Session, itinerary_owners) -> Callable[..., int
 
 
 @pytest.fixture
+def itinerary_of(db_session: Session) -> Callable[[int], int]:
+    """Return a function that stores an itinerary of the given guide and returns its id.
+
+    Unlike `create_itinerary` it creates no guide, so a test that already has one can use it.
+    Call it once per test: it authorizes the guide on the package.
+    """
+    admin = user_service.create_user(
+        db_session,
+        AdminCreate(name="Planner", role="admin", email="planner@example.com", password="x"),
+    )
+    package = package_service.create_package(
+        db_session, PackageCreate(name="Andes", destination="Peru", admin_id=admin.id)
+    )
+
+    def create(guide_id: int) -> int:
+        authorization_service.create_authorization(
+            db_session, package.id, guide_id, AuthorizationUpsert(can_generate=True)
+        )
+        data = ItineraryCreate(
+            creation_date=date(2026, 1, 1),
+            activity_count=2,
+            package_id=package.id,
+            guide_id=guide_id,
+        )
+        return itinerary_service.create_itinerary(db_session, data).id
+
+    return create
+
+
+@pytest.fixture
 def insert_activity(db_session: Session) -> Callable[..., Activity]:
     """Return a function that stores an activity along with everything it references."""
     category = Category(name="Hiking routes")

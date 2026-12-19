@@ -29,6 +29,7 @@ from app.models import (  # noqa: F401
     proportion_type,
     travel_group,
     visit,
+    activity_duplicate_dismissal,
 )
 from app.models.user import (  # noqa: F401
     admin,
